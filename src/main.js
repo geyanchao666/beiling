@@ -18,6 +18,7 @@ import { FadeTransition } from './scene/FadeTransition.js';
 import { GameState } from './game/GameState.js';
 import { TextBlip } from './audio/TextBlip.js';
 import { Sfx } from './audio/Sfx.js';
+import { loadBitmapFonts, installBitmapText } from './ui/BitmapText.js';
 
 const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('stage'));
 const statsEl = document.getElementById('stats');
@@ -45,6 +46,16 @@ if (document.fonts) {
     new Promise((resolve) => setTimeout(resolve, 2000)),
   ]);
 }
+
+/** 用离线烘好的 1-bit 图集接管 canvas 文字；失败则退回原生 fillText。 */
+let bitmapText = { ready: false, missing: () => [] };
+try {
+  const bitmapFonts = await loadBitmapFonts();
+  bitmapText = { ready: true, ...installBitmapText(pixel.ctx, bitmapFonts) };
+} catch (err) {
+  console.warn('[bitmap-font] atlas unavailable, falling back to canvas text', err);
+}
+window.__bitmapText = bitmapText;
 
 const scenes = new SceneStack();
 const keyboard = new Keyboard();

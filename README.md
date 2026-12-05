@@ -5,9 +5,9 @@
 你是城防委员会的文职主席。每天接电话、看报纸和军情图、分配物资，决定哪些坏消息告诉民众。
 城可以活，但活法叫投降。
 
-![序幕](evidence/text-fix-intro-1422.png)
+![序幕](evidence/text-crisp-intro-1920.png)
 
-![D-29 配给](evidence/text-fix-ration-1422.png)
+![D-29 配给](evidence/day29-3-ration.png)
 
 ## 当前状态
 
@@ -57,6 +57,20 @@ npm start
 - **鼠标悬停 + 点击**，或 **1 / 2 / 3**：定头版、签配给令
 - 目前只支持鼠标，不支持触屏
 
+## 字体
+
+Canvas 2D 的 `fillText` 在 Chrome 里始终带灰度抗锯齿；`textRendering`、`filter: contrast()` 都试过，边缘仍是 7 级 alpha，放大后就会糊。所以游戏文字不走原生 `fillText`：
+
+- [tools/build-font-atlas.py](tools/build-font-atlas.py) 扫描 `src/**/*.js` 里出现过的字，用 FreeType 的 1-bit 光栅器在 12px / 8px 原生尺寸上烘成位图图集（PNG + JSON 度量）。
+- [src/ui/BitmapText.js](src/ui/BitmapText.js) 启动时加载图集，接管 480×270 画布的 `fillText` / `measureText`，逐字 `drawImage`，再由 `PixelScreen` 整数倍放大。12/24px 用 12px 图集 1x/2x，8/16px 用 8px 图集 1x/2x。
+- 新增台词后重跑 `python tools/build-font-atlas.py`。图集里没有的字会显示 `□`，并出现在 `window.__bitmapText.missing()`。
+
+```bash
+python tools/build-font-atlas.py
+```
+
+依赖：Pillow、fonttools、brotli（Anaconda 环境已带）。
+
 ## 目录
 
 ```text
@@ -71,7 +85,7 @@ src/
   audio/                滴滴声与音效
 assets/
   cinematic/            AI 原图与像素化后的静帧
-  fonts/                Fusion Pixel 字体与 OFL 许可证
+  fonts/                Fusion Pixel 字体、1-bit 位图图集与 OFL 许可证
   voice/                已弃用的语音实验产物（运行时不用）
 tools/
   serve.mjs             零依赖本地静态服务器
@@ -79,6 +93,7 @@ tools/
   verify-motion.mjs     逐镜头运动像素差分检查
   gen-cinematic.ps1     序幕静帧生成提示词/脚本
   pixelate-cinematic.py 离线像素化
+  build-font-atlas.py   扫描台词、烘 1-bit 字体图集
 evidence/               测试截图与试听记录
 STORY.md                30 天剧情圣经与剧情树设计
 ONBOARDING.md           新手引导与叙事传达设计
@@ -132,6 +147,6 @@ CHROME_PATH=/path/to/chrome node tools/drive-opening.mjs
 ## 许可与致谢
 
 - **代码**：MIT，见 [LICENSE](LICENSE)。
-- **字体**：Fusion Pixel Font，SIL Open Font License 1.1，许可证见 [assets/fonts/OFL-FusionPixel.txt](assets/fonts/OFL-FusionPixel.txt)。
+- **字体与位图图集**：Fusion Pixel Font，SIL Open Font License 1.1；`assets/fonts/fusion-*-atlas.*` 由该字体生成，同样按 OFL-1.1 使用。许可证见 [assets/fonts/OFL-FusionPixel.txt](assets/fonts/OFL-FusionPixel.txt)。
 - **序幕静帧**：由 Pollinations（Flux）生成本项目素材，经离线像素化处理。
 - **语音实验**：`assets/voice/` 是早期 ChatTTS/Edge TTS 试验产物；当前运行时已改为 `TextBlip` 合成滴滴声，不再加载这些文件。

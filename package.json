@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "node tools/serve.mjs",
+    "font:build": "python tools/build-font-atlas.py",
     "test:intro": "node tools/drive-intro.mjs",
     "test:cinematic": "node tools/drive-cinematic.mjs",
     "test:opening": "node tools/drive-opening.mjs",
