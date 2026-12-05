@@ -28,6 +28,9 @@ class BitmapFace {
     this.size = meta.size;
     this.ascent = meta.ascent;
     this.descent = meta.descent;
+    // 这套中文字形的墨迹占满整个字宽，1-bit 后相邻字会粘在一起。
+    // 统一加 1 个逻辑像素的字距，放大后就是清楚的缝。
+    this.tracking = 1;
     /** @type {Map<string, HTMLCanvasElement>} */
     this.tints = new Map();
   }
@@ -51,11 +54,13 @@ class BitmapFace {
    * @param {string} text
    * @param {number} scale
    */
-  measure(text, scale = 1) {
+  measure(text, scale = 1, tracking = this.tracking) {
+    const chars = Array.from(text);
     let width = 0;
-    for (const ch of text) {
-      const g = this.glyph(ch);
+    for (let i = 0; i < chars.length; i += 1) {
+      const g = this.glyph(chars[i]);
       if (g) width += g.adv;
+      if (i < chars.length - 1) width += tracking;
     }
     return width * scale;
   }
@@ -87,19 +92,22 @@ class BitmapFace {
    * @param {number} x
    * @param {number} y
    * @param {string} color
-   * @param {{ align?: string, baseline?: string, scale?: number, bold?: boolean }} opts
+   * @param {{ align?: string, baseline?: string, scale?: number, bold?: boolean, tracking?: number }} opts
    */
   draw(ctx, text, x, y, color, opts = {}) {
     const align = opts.align || 'left';
     const baseline = opts.baseline || 'alphabetic';
     const scale = opts.scale || 1;
+    const tracking = opts.tracking ?? this.tracking;
     const tint = this.tint(color);
     if (!tint) return;
 
+    const chars = Array.from(text);
     let width = 0;
-    for (const ch of text) {
-      const g = this.glyph(ch);
+    for (let i = 0; i < chars.length; i += 1) {
+      const g = this.glyph(chars[i]);
       if (g) width += g.adv;
+      if (i < chars.length - 1) width += tracking;
     }
     width *= scale;
 
@@ -116,18 +124,19 @@ class BitmapFace {
 
     ctx.imageSmoothingEnabled = false;
     let pen = 0;
-    for (const ch of text) {
-      const g = this.glyph(ch);
-      if (!g) continue;
-      if (g.w > 0 && g.h > 0) {
-        const dx = startX + Math.round(pen + g.ox * scale);
-        const dy = top + Math.round(g.oy * scale);
-        const dw = g.w * scale;
-        const dh = g.h * scale;
-        ctx.drawImage(tint, g.x, g.y, g.w, g.h, dx, dy, dw, dh);
-        if (opts.bold) ctx.drawImage(tint, g.x, g.y, g.w, g.h, dx + 1, dy, dw, dh);
+    for (let i = 0; i < chars.length; i += 1) {
+      const g = this.glyph(chars[i]);
+      if (g) {
+        if (g.w > 0 && g.h > 0) {
+          const dx = startX + Math.round(pen + g.ox * scale);
+          const dy = top + Math.round(g.oy * scale);
+          const dw = g.w * scale;
+          const dh = g.h * scale;
+          ctx.drawImage(tint, g.x, g.y, g.w, g.h, dx, dy, dw, dh);
+        }
+        pen += g.adv * scale;
+        if (i < chars.length - 1) pen += tracking * scale;
       }
-      pen += g.adv * scale;
     }
   }
 }
@@ -207,13 +216,15 @@ export function installBitmapText(ctx, fonts) {
     const spec = parseFont(this.font);
     const picked = spec ? pickFace(fonts, spec.size) : null;
     if (!picked) return nativeMeasure(text);
-    let width = 0;
-    for (const ch of String(text)) {
-      const g = picked.face.glyph(ch);
-      if (!g) missing.add(ch);
-      if (g) width += g.adv;
+    const source = String(text);
+    for (const ch of source) {
+      if (!picked.face.has(ch)) missing.add(ch);
     }
-    width *= picked.scale;
+    const custom = /** @type {{ bitmapTracking?: number }} */ (this);
+    const tracking = typeof custom.bitmapTracking === 'number'
+      ? custom.bitmapTracking
+      : picked.face.tracking;
+    const width = picked.face.measure(source, picked.scale, tracking);
     return {
       width,
       actualBoundingBoxLeft: 0,
@@ -244,11 +255,14 @@ export function installBitmapText(ctx, fonts) {
       drawText = Array.from(source, (ch) => (picked.face.has(ch) ? ch : '□')).join('');
     }
 
+    const custom = /** @type {{ bitmapTracking?: number }} */ (this);
     picked.face.draw(this, drawText, x, y, this.fillStyle, {
       align: this.textAlign,
       baseline: this.textBaseline,
       scale: picked.scale,
-      bold: spec.bold,
+      tracking: typeof custom.bitmapTracking === 'number'
+        ? custom.bitmapTracking
+        : picked.face.tracking,
     });
   };
 

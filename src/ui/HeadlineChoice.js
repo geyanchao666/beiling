@@ -141,13 +141,17 @@ export class HeadlineChoice {
       ctx.textAlign = 'left';
       ctx.fillText('北岭晨报 · 距解冻 30 天', x + 6, y + 11);
 
-      // 标题
+      // 标题：字距关掉，否则 10 个字的头版刚好会多出 1px 折行
+      const custom = /** @type {{ bitmapTracking?: number }} */ (ctx);
+      const prevTracking = custom.bitmapTracking;
+      custom.bitmapTracking = 0;
       ctx.font = FONT_12;
       ctx.fillStyle = '#1c1812';
       const rows = wrapText(ctx, opt.headline, STRIP_W - 14).slice(0, 2);
       for (let r = 0; r < rows.length; r += 1) {
         ctx.fillText(rows[r], x + 7, y + 22 + r * 13);
       }
+      custom.bitmapTracking = prevTracking;
 
       // 小字
       if (opt.sub) {
