@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>北岭 · 7869 零样本复刻试听</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 28px; background: #12100d; color: #ded6c8;
+    font: 15px/1.7 "Fusion Pixel 12px Monospaced SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 21px; margin: 0 0 8px; color: #f0e6d2; }
+  h2 { font-size: 15px; margin: 26px 0 10px; color: #c9a86a; font-weight: normal; }
+  .lead { color: #9d9487; margin: 0 0 20px; }
+  .card { padding: 14px 16px; margin: 0 0 12px; border: 1px solid #3a3329; background: #181510; }
+  .ref { border-color: #7a5d2e; }
+  .card b { display: block; font-weight: normal; color: #b9ae9e; font-size: 13px; margin-bottom: 4px; }
+  .card .text { color: #8f8679; font-size: 12px; margin-bottom: 8px; }
+  audio { width: 100%; height: 34px; }
+  .note { margin-top: 24px; padding-top: 14px; border-top: 1px solid #3a3329; color: #8f8679; font-size: 13px; }
+</style>
+</head>
+<body>
+  <h1>7869 零样本复刻试听</h1>
+  <p class="lead">用你认可的“吃土”那条当参考，让 ChatTTS 用同一个人的声音读别的台词。只做了两句，先判断这条路值不值得继续。</p>
+
+  <h2>参考音（你认可的）</h2>
+  <div class="card ref">
+    <b>老兵 · 吃土</b>
+    <div class="text">这下好了，补给线都没了，以后可以吃土了。</div>
+    <audio controls preload="none" src="../seed-7869-sarcastic.mp3"></audio>
+  </div>
+
+  <h2>零样本复刻</h2>
+  <div class="card">
+    <b>老兵 · 苦寒</b>
+    <div class="text">他妈的，这风往骨头缝里钻。脚趾头都没感觉了。</div>
+    <audio controls preload="none" src="trench-1.mp3"></audio>
+  </div>
+  <div class="card">
+    <b>老兵 · 守到河开</b>
+    <div class="text">守到河开。冰化了，船就能进来。</div>
+    <audio controls preload="none" src="map-2.mp3"></audio>
+  </div>
+
+  <p class="note">如果这两句能接近参考音，我就用这条路线把老兵的台词全部生成；如果不行，我直接换 IndexTTS2.5，不再在 ChatTTS 上修。</p>
+</body>
+</html>

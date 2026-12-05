@@ -1,0 +1,209 @@
+[
+  {
+    "id": "trench-1",
+    "text": "他妈的，这风往骨头缝里钻。脚趾头都没感觉了。",
+    "mood": "bitter",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "trench-2",
+    "text": "让你昨晚把袜子烤干，你非说没事。",
+    "mood": "wry",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "trench-3",
+    "text": "烤个屁。火苗还没烟头大。后勤那帮孙子，说好的棉鞋呢？",
+    "mood": "angry",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "trench-4",
+    "text": "棉鞋？昨儿送上来两车萝卜。说萝卜顶饿。",
+    "mood": "sarcastic",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "city-1",
+    "text": "他们自己怎么不啃萝卜。",
+    "mood": "bitter",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "city-2",
+    "text": "人家在后方，吃罐头。",
+    "mood": "wry",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "press-1",
+    "text": "报上又说援军到了。",
+    "mood": "bitter",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "press-2",
+    "text": "到个屁。昨天南门进来的，全是伤兵。",
+    "mood": "angry",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "street-1",
+    "text": "我真服了，一天比一天活得寒酸，没补给我们拿什么守。",
+    "mood": "angry",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "street-2",
+    "text": "听说了吗？北边铁路让炸了。",
+    "mood": "tense",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "street-3",
+    "text": "昨晚炸的，三段。",
+    "mood": "cold",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "street-4",
+    "text": "这下好了，补给线都没了，以后可以吃土了。",
+    "mood": "sarcastic",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "street-5",
+    "text": "我哥就在北线。",
+    "mood": "quiet",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "street-6",
+    "text": "……抽一口？",
+    "mood": "quiet",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "rail-1",
+    "text": "城里人知道吗？",
+    "mood": "tense",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "rail-2",
+    "text": "知道个屁。报上还写着城防稳固。",
+    "mood": "bitter",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "map-1",
+    "text": "那咱们守个什么劲？",
+    "mood": "tired",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "map-2",
+    "text": "守到河开。冰化了，船就能进来。",
+    "mood": "quiet",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "map-3",
+    "text": "你信？",
+    "mood": "tense",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "map-4",
+    "text": "信个屁。可咱不守，后面那帮老百姓咋办。",
+    "mood": "bitter",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "trench-end-1",
+    "text": "少说两句。换岗的来了。",
+    "mood": "tense",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "trench-end-2",
+    "text": "你听——",
+    "mood": "tense",
+    "voice": "zh-CN-YunxiNeural",
+    "rate": "-2%",
+    "pitch": "+2Hz",
+    "volume": "+0%"
+  },
+  {
+    "id": "trench-end-3",
+    "text": "炮。别抬头。",
+    "mood": "urgent",
+    "voice": "zh-CN-YunjianNeural",
+    "rate": "-10%",
+    "pitch": "-4Hz",
+    "volume": "+0%"
+  }
+]

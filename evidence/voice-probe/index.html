@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>北岭 · ChatTTS 音色试听</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; padding: 28px;
+    background: #12100d; color: #ded6c8;
+    font: 15px/1.7 "Fusion Pixel 12px Monospaced SC", "Microsoft YaHei", sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 6px; color: #f0e6d2; }
+  h2 { font-size: 16px; margin: 28px 0 10px; color: #c9a86a; font-weight: normal; }
+  .lead { margin: 0 0 22px; color: #9d9487; }
+  .edge { padding: 12px 14px; border: 1px solid #3a3329; background: #181510; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .card { padding: 14px; border: 1px solid #3a3329; background: #181510; }
+  .card.old { border-color: #7a5d2e; }
+  .card.young { border-color: #3d5f6b; }
+  .tag { display: inline-block; padding: 1px 7px; margin-left: 6px; font-size: 12px; border: 1px solid currentColor; }
+  .old .tag { color: #d0a95e; }
+  .young .tag { color: #7fb6c4; }
+  .meta { color: #8f8679; font-size: 12px; margin: 2px 0 10px; }
+  .row { margin: 8px 0; }
+  .row b { display: block; font-weight: normal; color: #b9ae9e; font-size: 12px; margin-bottom: 3px; }
+  audio { width: 100%; height: 34px; }
+  .note { margin-top: 26px; padding-top: 14px; border-top: 1px solid #3a3329; color: #8f8679; font-size: 13px; }
+  code { color: #c9a86a; }
+</style>
+</head>
+<body>
+  <h1>ChatTTS 音色试听</h1>
+  <p class="lead">同一句台词，3 个男声候选（先跑 3 个，够判断就停）。每个音色读两句：先“苦寒”，再“吃土”。选一个当老兵，一个当新兵。
+    <button onclick="location.reload()" style="margin-left:8px;background:#2a241c;color:#ded6c8;border:1px solid #5a4a32;padding:2px 8px;cursor:pointer">刷新</button>
+  </p>
+
+  <section class="edge">
+    <h2 style="margin-top:0">旧版 Edge（对照）</h2>
+    <div class="row"><b>新兵 · 苦寒</b><audio controls preload="none" src="../../assets/voice/trench-1.mp3"></audio></div>
+    <div class="row"><b>老兵 · 吃土</b><audio controls preload="none" src="../../assets/voice/street-4.mp3"></audio></div>
+    <div class="row"><b>直接对比：老兵“吃土”，先 Edge（旧），后 ChatTTS（seed 7869）</b><audio controls preload="none" src="ab-edge-vs-chattts.mp3"></audio></div>
+  </section>
+
+  <h2>ChatTTS 候选</h2>
+  <div class="grid" id="grid"><p>正在读 speakers.json…</p></div>
+
+  <p class="note">
+    基频是程序估算的中位 F0，只用来辅助判断：大致低于 150Hz 更像年长男声，高于 150Hz 更像年轻男声。
+    最终以你耳朵为准。听完告诉我编号，例如“老兵 3 号，新兵 5 号”。
+  </p>
+
+<script type="module">
+const grid = document.querySelector('#grid');
+try {
+  const res = await fetch('speakers.json', { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const f0s = data.map((x) => x.clips.bitter.f0).filter((x) => x > 0);
+  const minF0 = Math.min(...f0s);
+  const maxF0 = Math.max(...f0s);
+  grid.innerHTML = data.map((item, i) => {
+    const f0 = item.clips.bitter.f0;
+    const old = f0 === minF0 ? '<span class="tag">最低 · 老兵候选</span>' : '';
+    const young = f0 === maxF0 ? '<span class="tag">最高 · 新兵候选</span>' : '';
+    const cls = old ? 'card old' : young ? 'card young' : 'card';
+    return `
+      <div class="${cls}">
+        <div><strong>候选 ${i + 1}</strong> · seed ${item.seed}${old}${young}</div>
+        <div class="meta">中位基频 ${f0 || '?'} Hz · 苦寒 ${item.clips.bitter.dur}s · 吃土 ${item.clips.sarcastic.dur}s</div>
+        <div class="row"><b>苦寒：他妈的，这风往骨头缝里钻。脚趾头都没感觉了。</b>
+          <audio controls preload="none" src="${item.clips.bitter.file}"></audio></div>
+        <div class="row"><b>吃土：这下好了，补给线都没了，以后可以吃土了。</b>
+          <audio controls preload="none" src="${item.clips.sarcastic.file}"></audio></div>
+      </div>`;
+  }).join('');
+} catch (err) {
+  grid.innerHTML = `<p>读取失败：<code>${err.message}</code></p>`;
+}
+</script>
+</body>
+</html>
