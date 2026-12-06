@@ -7,6 +7,9 @@
  */
 
 import { INTEL_BY_DAY } from '../data/intel.js';
+import {
+  coalChoiceFromDraft, dailyIssue, evaluateAllocation,
+} from './Supplies.js';
 
 const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, value));
 
@@ -591,6 +594,31 @@ export class GameState {
       keyEvents: {},
     };
     this.flags = {};
+    /**
+     * 第 1–14 天的物资分配记录。
+     * @type {Record<number, {
+     *   input: Record<string, { food: number, coal: number, ammo: number }>,
+     *   effective: Record<string, { food: number, coal: number, ammo: number }>,
+     *   ledgerPublic: boolean,
+     *   result: ReturnType<typeof evaluateAllocation>,
+     * }>}
+     */
+    this.allocations = {};
+    /** 累计短缺天数/份额，只用来给哗变风险加一道真实压力。 */
+    this.allocationTotals = {
+      days: 0,
+      hospitalShortDays: 0,
+      streetsShortDays: 0,
+      frontShortDays: 0,
+      cityShortDays: 0,
+      hospitalShortUnits: 0,
+      streetsShortUnits: 0,
+      frontShortUnits: 0,
+      cityShortUnits: 0,
+      /** 真正被放到最后的次数：前线拿到 0 份弹 / 街道拿到 0 份粮。 */
+      frontStarvedDays: 0,
+      streetsStarvedDays: 0,
+    };
     /** 第 11 天选定的路线：hold / autonomy / evac / truth。 */
     this.path = null;
     /** 结局结算后的 id；只在最后一天写入。 */
@@ -687,6 +715,68 @@ export class GameState {
       this.flags.counterFailed = true;
     }
     return { choice, counterWon };
+  }
+
+  /** 今天四地区能领到的份额；UI 不自己算。 */
+  allocationIssue() {
+    return dailyIssue(this);
+  }
+
+  /** @param {number} [day] */
+  allocationForDay(day = this.day) {
+    return this.allocations[day]?.result ?? null;
+  }
+
+  /** 最近一次分配（日结/夜间回执用）。 */
+  lastAllocation() {
+    const days = Object.keys(this.allocations).map(Number).sort((a, b) => b - a);
+    return days.length ? this.allocations[days[0]]?.result ?? null : null;
+  }
+
+  /**
+   * 第 1–14 天每天一次：把当天份额分给四个地区。
+   * 重复调用返回第一次的结果，不重复结算。
+   * @param {Record<string, { food?: number, coal?: number, ammo?: number }>} draft
+   * @param {boolean} [ledgerPublic]
+   * @returns {ReturnType<typeof evaluateAllocation>}
+   */
+  applyAllocation(draft, ledgerPublic = true) {
+    const existing = this.allocations[this.day];
+    if (existing) return existing.result;
+
+    const result = evaluateAllocation(this, draft, ledgerPublic);
+    this.#apply({ stats: result.stats, factions: result.factions, flags: result.flags });
+
+    // 旧的“配给令 / 煤调拨”不再单独问，但情报回响和旧文案还要读这两个字段。
+    // 公布实数 = 旧配给令的 truth；内部掌握 = adjust。煤去向按最大的一份推。
+    this.choices.ration = result.ledgerPublic ? 'truth' : 'adjust';
+    const coalChoice = coalChoiceFromDraft(result.effective);
+    this.choices.coal = coalChoice;
+    if (this.day === 5) this.choices.coal5 = coalChoice;
+
+    this.allocations[this.day] = {
+      input: result.input,
+      effective: result.effective,
+      ledgerPublic: result.ledgerPublic,
+      result,
+    };
+
+    const totals = this.allocationTotals;
+    const beforeRisk = this.coupRisk();
+    totals.days += 1;
+    for (const region of result.regions) {
+      if (region.short <= 0) continue;
+      const key = `${region.id}ShortDays`;
+      const unitKey = `${region.id}ShortUnits`;
+      if (key in totals) totals[key] += 1;
+      if (unitKey in totals) totals[unitKey] += region.short;
+    }
+    // 哗变风险只在“有弹却一份不给前线 / 有粮却一份不给街道”时累加；
+    // 库存见底导致的不可避免短缺不算玩家偏心。
+    if (result.issue.ammo > 0 && result.byId.front.alloc.ammo === 0) totals.frontStarvedDays += 1;
+    if (result.issue.food > 0 && result.byId.streets.alloc.food === 0) totals.streetsStarvedDays += 1;
+    result.coupRiskAdded = this.coupRisk() - beforeRisk;
+    return result;
   }
 
   /** 第 5 天的第二次煤分配；与第 2 天的 choices.coal 分开记。 */
@@ -938,7 +1028,10 @@ export class GameState {
     if (f.qinKnows && this.path && this.path !== 'hold' && this.factions.garrison < 50) risk += 1;
     if (f.hanKnows && this.factions.capital < 50) risk += 1;
     if (this.stats.order < 30) risk += 1;
-    return risk;
+    // 物资分配不是背景数字：连续把前线/街道放到最后，哗变风险会自己长出来。
+    if (this.allocationTotals?.frontStarvedDays >= 4) risk += 1;
+    if (this.allocationTotals?.streetsStarvedDays >= 5) risk += 1;
+    return Math.min(5, risk);
   }
 
   /** 守城线成功：援军真的到，且城没有先从里面散掉。 */
@@ -1093,6 +1186,9 @@ export class GameState {
       ending: this.ending,
       choices: { ...this.choices },
       flags: { ...this.flags },
+      allocations: this.allocations,
+      allocationTotals: { ...this.allocationTotals },
+      allocationIssue: this.allocationIssue(),
       knowledge: this.knowledge(),
     };
   }

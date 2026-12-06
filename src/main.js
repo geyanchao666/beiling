@@ -90,6 +90,8 @@ const skipIntro = params.get('skipIntro') === '1';
 const proceduralIntro = params.get('intro') === 'procedural';
 /** 序幕专项测试用：不进主页，直接进序幕；正常开局不读。 */
 const noMenu = params.get('noMenu') === '1';
+/** 正常游戏每天晨间摊开桌面城图分物资；`?supply=0` 保留旧配给/煤卡给回归测试。 */
+const supplyEnabled = params.get('supply') !== '0';
 /** 无头测试用：从第 6–8 天的一个代表性存档直接开始，不重放第一幕。 */
 const devDay = Number(params.get('devDay') || 0);
 
@@ -144,6 +146,8 @@ function makeOpening(opts = {}) {
   const scene = new OpeningScene({
     keyboard, pointer, audio, sfx, consequenceImages,
     cinematicImages: introImages ?? {},
+    state: gameState,
+    supplyEnabled,
     ...opts,
   });
   window.__opening = scene.debug();
@@ -171,6 +175,8 @@ function startDay() {
     sfx,
     state: gameState,
     consequenceImages,
+    cinematicImages: introImages ?? {},
+    supplyEnabled,
     mode: defense ? 'defense' : 'briefing',
     onContinue: () => {
       // 第 3 天在沙盘上结算完，接着从第 4 天的军情图重新进日循环。
@@ -195,6 +201,7 @@ function startDay() {
             sfx,
             state: gameState,
             consequenceImages,
+            supplyEnabled,
             skipDayCard: true,
             onContinue: () => startDay(),
           });

@@ -8,6 +8,7 @@ import { ConsequenceShot } from '../ui/ConsequenceShot.js';
 import { IntelFolder } from '../ui/IntelFolder.js';
 import { DecisionSheet } from '../ui/DecisionSheet.js';
 import { Subtitles } from '../ui/Subtitles.js';
+import { SupplyMap } from '../ui/SupplyMap.js';
 import { NEWS_BY_DAY } from '../data/news.js';
 import { INTEL_BY_DAY } from '../data/intel.js';
 
@@ -57,13 +58,16 @@ export class MapScene extends Scene {
    *   sfx: import('../audio/Sfx.js').Sfx,
    *   state: import('../game/GameState.js').GameState,
    *   consequenceImages?: Record<string, HTMLImageElement>,
+   *   cinematicImages?: Record<string, HTMLImageElement>,
+   *   supplyEnabled?: boolean,
    *   mode?: 'briefing' | 'defense',
    *   onContinue?: () => void,
    * }} opts
    */
   constructor({
     keyboard, pointer, audio, sfx, state,
-    consequenceImages = {}, mode = 'briefing', onContinue = () => {},
+    consequenceImages = {}, cinematicImages = {}, supplyEnabled = false,
+    mode = 'briefing', onContinue = () => {},
   }) {
     super('MapScene');
     this.keyboard = keyboard;
@@ -74,6 +78,10 @@ export class MapScene extends Scene {
     this.mode = mode;
     this.onContinue = onContinue;
     this.consequenceImages = consequenceImages;
+    this.cinematicImages = cinematicImages;
+    this.supplyEnabled = supplyEnabled;
+    this.supplyDone = Boolean(state.allocations?.[state.day]);
+    this.supply = new SupplyMap();
     this.news = new NewsCard();
     this.timeline = new SiegeTimeline();
     this.consequence = new ConsequenceShot();
@@ -88,7 +96,7 @@ export class MapScene extends Scene {
     /** @type {string[]} */
     this.consequenceRest = [];
 
-    /** @type {'reveal'|'news'|'intel'|'ready'|'defense'|'aftermath'|'specialIntro'|'special'|'specialAfter'|'night'|'dayEnd'} */
+    /** @type {'reveal'|'news'|'intel'|'ready'|'supply'|'defense'|'aftermath'|'specialIntro'|'special'|'specialAfter'|'night'|'dayEnd'} */
     this.phase = 'reveal';
     this.t = 0;
     this.phaseT = 0;
@@ -131,6 +139,8 @@ export class MapScene extends Scene {
     this.defenseResult = null;
     this.aftermath = [];
     this.aftermathIndex = 0;
+    this.supplyDone = Boolean(this.state.allocations?.[this.state.day]);
+    this.supply.visible = false;
     this.consequence.close();
     this.consequenceRest = [];
     this.sfx.paper();
@@ -165,6 +175,7 @@ export class MapScene extends Scene {
     this.unsubs = [];
     this.news.close();
     this.timeline.close();
+    this.supply.visible = false;
     this.sfx.stopAmbient();
   }
 
@@ -178,6 +189,7 @@ export class MapScene extends Scene {
     this.subtitles.update(dt);
     this.timeline.update(dt);
     this.consequence.update(dt);
+    this.supply.update(dt);
     if (this.phase === 'defense') this.defenseT += dt;
     if (this.eastFoundT > 0) this.eastFoundT = Math.max(0, this.eastFoundT - dt);
 
@@ -264,6 +276,10 @@ export class MapScene extends Scene {
   }
 
   escape() {
+    if (this.supply.visible) {
+      this.supply.escape();
+      return;
+    }
     if (this.intel.visible) {
       this.intel.close();
       return;
@@ -280,17 +296,64 @@ export class MapScene extends Scene {
     if (this.timeline.visible) this.timeline.step(delta);
   }
 
-  /** 进入防守：秦戍的电话先响一声，沙盘上的南门同时亮起。 */
+  /**
+   * 进入防守前先摊开桌面城图，把当天物资分下去；分完再响秦戍的电话。
+   * 已经分配过（例如重进场景）就直接进防守。
+   */
   enterDefense() {
+    if (this.phase === 'defense' || this.phase === 'supply') return;
+    if (this.supplyEnabled && !this.supplyDone) {
+      this.openSupply(() => this.#beginDefense());
+      return;
+    }
+    this.#beginDefense();
+  }
+
+  /** 秦戍的电话先响一声，沙盘上的南门同时亮起。 */
+  #beginDefense() {
     if (this.phase === 'defense') return;
+    this.supply.visible = false;
+    this.supplyDone = true;
     this.phase = 'defense';
     this.phaseT = 0;
     this.defenseT = 0;
     this.sfx.ring();
   }
 
+  /**
+   * 打开桌面城图。已经签发过就直接回调，不重复结算。
+   * @param {() => void} onDone
+   */
+  openSupply(onDone) {
+    if (!this.supplyEnabled) {
+      onDone();
+      return;
+    }
+    if (this.state.allocations?.[this.state.day]) {
+      this.supplyDone = true;
+      onDone();
+      return;
+    }
+    this.phase = 'supply';
+    this.phaseT = 0;
+    this.sfx.paper();
+    this.supply.open({
+      day: this.state.day,
+      state: this.state,
+      images: { ...this.cinematicImages, ...this.consequenceImages },
+      onDone: () => {
+        this.supplyDone = true;
+        onDone();
+      },
+    });
+  }
+
   /** @returns {boolean} */
   primary() {
+    if (this.supply.visible) {
+      this.supply.advance();
+      return true;
+    }
     if (this.intel.visible) {
       this.intel.advance();
       return true;
@@ -326,7 +389,16 @@ export class MapScene extends Scene {
       }
       return true;
     }
-    if (this.phase === 'ready') return this.continueToDay();
+    if (this.phase === 'ready') {
+      if (this.supplyEnabled && !this.supplyDone) {
+        this.openSupply(() => {
+          this.phase = 'ready';
+          this.phaseT = 0;
+        });
+        return true;
+      }
+      return this.continueToDay();
+    }
     if (this.phase === 'defense') {
       if (this.selected) return this.confirmDefense();
       return false;
@@ -362,6 +434,10 @@ export class MapScene extends Scene {
 
   /** @param {{ x: number, y: number }} p */
   click(p) {
+    if (this.supply.visible) {
+      this.supply.click(p.x, p.y);
+      return;
+    }
     if (this.intel.visible) {
       const what = this.intel.click(p.x, p.y);
       if (what !== 'none') this.sfx.paper();
@@ -409,6 +485,10 @@ export class MapScene extends Scene {
 
   /** @param {{ x: number, y: number }} p */
   move(p) {
+    if (this.supply.visible) {
+      this.supply.move(p.x, p.y);
+      return;
+    }
     if (this.intel.visible) {
       this.intel.setHover(p.x, p.y);
       return;
@@ -457,6 +537,10 @@ export class MapScene extends Scene {
 
   /** @param {number} i */
   selectZone(i) {
+    if (this.supply.visible) {
+      this.supply.pick(i);
+      return;
+    }
     if (this.sheet.visible) {
       if (!this.sheet.options[i]) return;
       this.sheet.index = i;
@@ -671,6 +755,10 @@ export class MapScene extends Scene {
       threat: this.state.threat,
       southTag: this.mode !== 'defense',
     });
+    if (this.supply.visible) {
+      this.supply.render(ctx);
+      return;
+    }
     if (this.timeline.visible) {
       this.timeline.render(ctx);
       return;
@@ -995,6 +1083,9 @@ export class MapScene extends Scene {
       choices: { ...this.state.choices },
       consequence: this.consequence.snapshot(),
       timeline: this.timeline.snapshot(),
+      supplyEnabled: this.supplyEnabled,
+      supplyDone: this.supplyDone,
+      supply: this.supply.snapshot(),
       errors: window.__errors ?? [],
     };
   }
@@ -1012,6 +1103,20 @@ export class MapScene extends Scene {
         this.intel.onDone = null;
         this.enterDefense();
         return true;
+      },
+      /** 桌面城图测试入口；正常游戏由晨间流程自动打开。 */
+      supply: () => this.supply.debug(),
+      supplySnapshot: () => this.supply.snapshot(),
+      openSupply: () => {
+        if (this.supply.visible) return false;
+        this.openSupply(() => {
+          if (this.mode === 'defense') this.#beginDefense();
+          else {
+            this.phase = 'ready';
+            this.phaseT = 0;
+          }
+        });
+        return this.supply.visible;
       },
       /** 测试用：跳过战后处置/夜间，直接日结。 */
       skipEvening: () => {

@@ -8,7 +8,7 @@ import { crossIntelAndSpecial } from './drive-intel-flow.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const BASE = 'http://127.0.0.1:5173/?skipIntro=1';
+const BASE = 'http://127.0.0.1:5173/?skipIntro=1&supply=0';
 const PORT = 9458;
 const SCALE = 4;
 const KEEP_LEAFLET = process.env.LEAFLET === 'keep';

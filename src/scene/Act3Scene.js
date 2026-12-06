@@ -21,6 +21,7 @@ import {
   DAY14_EDITIONS, AFTER_DAY14, ENDINGS,
 } from '../data/act3.js';
 import { ledgerNightLine } from '../game/PublicLedger.js';
+import { allocationSummary } from '../game/Supplies.js';
 
 const FONT_24 = '24px "Fusion Pixel 12px Monospaced SC", monospace';
 const FONT_12 = '12px "Fusion Pixel 12px Monospaced SC", monospace';
@@ -755,6 +756,8 @@ export class Act3Scene extends Scene {
     ].map((text) => ({ text }));
     if (day >= 9) lines.push({ who: '知情', text: this.state.knowledgeLine() });
     lines.push({ who: '账', text: ledgerNightLine(this.state) });
+    const allocation = this.state.allocationForDay(day);
+    if (allocation) lines.push({ who: '分配', text: `物资已签发：${allocationSummary(allocation)}。` });
     if (!lines.length) {
       this.endDay();
       return;

@@ -28,7 +28,7 @@ function chromeArgs(port, profile, url) {
 async function runCase(test, index) {
   const port = 9490 + index;
   const profile = await mkdtemp(join(tmpdir(), `beiling-route-${test.route}-`));
-  const url = `http://127.0.0.1:5173/?skipIntro=1&devDay=11&route=${test.route}`;
+  const url = `http://127.0.0.1:5173/?skipIntro=1&devDay=11&route=${test.route}&supply=0`;
   const chrome = spawn(CHROME, chromeArgs(port, profile, url), { stdio: 'ignore' });
   try {
     let target;

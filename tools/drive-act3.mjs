@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const BASE = 'http://127.0.0.1:5173/?skipIntro=1&devDay=9&route=truth';
+const BASE = 'http://127.0.0.1:5173/?skipIntro=1&devDay=9&route=truth&supply=0';
 const PORT = 9471;
 const SCALE = 4;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

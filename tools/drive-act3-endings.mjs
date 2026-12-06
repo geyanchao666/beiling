@@ -32,7 +32,7 @@ for (let index = 0; index < CASES.length; index += 1) {
   const test = CASES[index];
   const port = 9480 + index;
   const profile = await mkdtemp(join(tmpdir(), `beiling-end-${test.id}-`));
-  const query = new URLSearchParams({ skipIntro: '1', devDay: '14', route: test.route });
+  const query = new URLSearchParams({ skipIntro: '1', devDay: '14', route: test.route, supply: '0' });
   if (test.scenario) query.set('scenario', test.scenario);
   const url = `http://127.0.0.1:5173/?${query}`;
   const chrome = spawn(CHROME, [

@@ -32,6 +32,7 @@ import {
 } from '../data/keyEvents.js';
 import { saveAct1Checkpoint } from '../game/SaveStore.js';
 import { ledgerNightLine } from '../game/PublicLedger.js';
+import { allocationSummary } from '../game/Supplies.js';
 
 const FONT_24 = '24px "Fusion Pixel 12px Monospaced SC", monospace';
 const FONT_12 = '12px "Fusion Pixel 12px Monospaced SC", monospace';
@@ -275,13 +276,15 @@ export class DayScene extends Scene {
    *   sfx: import('../audio/Sfx.js').Sfx,
    *   state: import('../game/GameState.js').GameState,
    *   consequenceImages?: Record<string, HTMLImageElement>,
+   *   supplyEnabled?: boolean,
    *   skipDayCard?: boolean,
    *   onContinue?: () => void,
    * }} opts
    */
   constructor({
     keyboard, pointer, audio, sfx, state,
-    consequenceImages = {}, skipDayCard = false, onContinue = () => {},
+    consequenceImages = {}, supplyEnabled = false,
+    skipDayCard = false, onContinue = () => {},
   }) {
     super('DayScene');
     this.keyboard = keyboard;
@@ -289,6 +292,7 @@ export class DayScene extends Scene {
     this.audio = audio;
     this.sfx = sfx;
     this.state = state;
+    this.supplyEnabled = supplyEnabled;
     this.skipDayCard = skipDayCard;
     this.onContinue = onContinue;
     this.continued = false;
@@ -1122,6 +1126,10 @@ export class DayScene extends Scene {
     if (day >= 6) lines.push({ who: '知情', text: this.state.knowledgeLine() });
     // 核心命题：每天夜里结一次“公布/隐瞒”的账，代价必须有人付。
     lines.push({ who: '账', text: ledgerNightLine(this.state) });
+    if (this.supplyEnabled) {
+      const allocation = this.state.allocationForDay(day);
+      if (allocation) lines.push({ who: '分配', text: `物资已签发：${allocationSummary(allocation)}。` });
+    }
     if (!lines.length) {
       this.endDay();
       return;
@@ -1231,10 +1239,21 @@ export class DayScene extends Scene {
     this.subtitles.start(lines, () => this.afterCall());
   }
 
-  /** 第 2 天进账本；第 4 天先看传单；第 5 天直接分煤。 */
+  /**
+   * 旧模式：第 2 天进账本，第 4 天先看传单，第 5 天直接分煤。
+   * 新模式：晨间桌面城图已经签过当天物资，电话之后直接接当天主事。
+   */
   afterCall() {
     if (this.state.day === 4) {
       this.openLeaflet();
+      return;
+    }
+    if (this.supplyEnabled) {
+      if (this.state.day === 5) {
+        this.openPressRoom();
+        return;
+      }
+      this.openNight();
       return;
     }
     if (this.state.day === 5) {
@@ -1372,6 +1391,13 @@ export class DayScene extends Scene {
       })),
       onPick: (opt) => this.chooseRation(opt),
     });
+  }
+
+  /** 日结卡上的一行物资分配摘要；旧模式返回空串。 */
+  #allocationLine(day) {
+    if (!this.supplyEnabled) return '';
+    const result = this.state.allocationForDay(day);
+    return result ? allocationSummary(result) : '';
   }
 
   /** 配给板预览用的当前库存/阵营快照。 */
@@ -1970,11 +1996,15 @@ export class DayScene extends Scene {
     const what = DAY4_LABELS[this.state.choices.day4 ?? 'publish-investigate'] ?? '查来源';
     const paper = this.state.flags.leafletTorn ? '撕掉了' : '留在了桌上';
     text(ctx, `处置：${what} · 传单${paper}`, 240, 126, 'rgba(232, 223, 200, 0.88)', FONT_8, 'center');
+    const alloc = this.#allocationLine(d);
+    if (alloc) {
+      text(ctx, `分配：${alloc}`, 240, 136, '#c9a05a', FONT_8, 'center');
+    }
     text(
       ctx,
       `粮 ${this.endedFoodDays} 天 / 明晨 ${this.state.foodDays} · 煤 ${this.endedCoalDays} 天 / 明晨 ${this.state.coalDays}`,
       240,
-      144,
+      alloc ? 146 : 144,
       'rgba(232, 223, 200, 0.70)',
       FONT_8,
       'center',
@@ -2009,7 +2039,16 @@ export class DayScene extends Scene {
 
     const coal = COAL_LABELS[this.state.choices.coal5 ?? 'hospital'] ?? '先保医院';
     const press = PRESS_LABELS[this.state.choices.press ?? 'official'] ?? '官方稿';
-    text(ctx, `煤：${coal} · 印刷间：${press}`, 240, 126, 'rgba(232, 223, 200, 0.88)', FONT_8, 'center');
+    const alloc = this.#allocationLine(d);
+    text(
+      ctx,
+      alloc ? `分配：${alloc} · 印刷间：${press}` : `煤：${coal} · 印刷间：${press}`,
+      240,
+      126,
+      'rgba(232, 223, 200, 0.88)',
+      FONT_8,
+      'center',
+    );
     text(
       ctx,
       `粮 ${this.endedFoodDays} 天 / 明晨 ${this.state.foodDays} · 煤 ${this.endedCoalDays} 天 / 明晨 ${this.state.coalDays}`,
@@ -2091,7 +2130,11 @@ export class DayScene extends Scene {
       );
     }
 
-    const stockY = d === 8 ? 146 : 138;
+    const alloc = this.#allocationLine(d);
+    const stockY = alloc ? (d === 8 ? 150 : 142) : (d === 8 ? 146 : 138);
+    if (alloc) {
+      text(ctx, `物资：${alloc}`, 240, d === 8 ? 140 : 130, '#c9a05a', FONT_8, 'center');
+    }
     text(
       ctx,
       `粮 ${this.endedFoodDays} 天 / 明晨 ${this.state.foodDays} · 煤 ${this.endedCoalDays} 天 / 明晨 ${this.state.coalDays} · 弹 ${this.endedAmmoDays} / ${this.state.ammoDays}`,
@@ -2101,7 +2144,7 @@ export class DayScene extends Scene {
       FONT_8,
       'center',
     );
-    text(ctx, this.state.knowledgeLine(), 240, d === 8 ? 162 : 156, '#c9a05a', FONT_8, 'center');
+    text(ctx, this.state.knowledgeLine(), 240, alloc ? (d === 8 ? 162 : 154) : (d === 8 ? 162 : 156), '#c9a05a', FONT_8, 'center');
 
     ctx.fillStyle = 'rgba(223, 162, 60, 0.38)';
     ctx.fillRect(136, d === 8 ? 172 : 170, 208, 1);
@@ -2150,7 +2193,16 @@ export class DayScene extends Scene {
 
     const ration = RATION_LABELS[this.state.choices.ration ?? 'adjust'];
     const coal = COAL_LABELS[this.state.choices.coal ?? 'hospital'];
-    text(ctx, `配给：${ration} · 煤：${coal}`, 240, 126, 'rgba(232, 223, 200, 0.88)', FONT_8, 'center');
+    const alloc = this.#allocationLine(d);
+    text(
+      ctx,
+      alloc ? `分配：${alloc}` : `配给：${ration} · 煤：${coal}`,
+      240,
+      126,
+      'rgba(232, 223, 200, 0.88)',
+      FONT_8,
+      'center',
+    );
     text(
       ctx,
       `粮 ${this.endedFoodDays} 天 / 明晨 ${this.state.foodDays} · 煤 ${this.endedCoalDays} 天 / 明晨 ${this.state.coalDays} · 南门：两个连`,

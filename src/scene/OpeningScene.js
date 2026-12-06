@@ -8,6 +8,7 @@ import { Subtitles } from '../ui/Subtitles.js';
 import { HeadlineChoice } from '../ui/HeadlineChoice.js';
 import { SiegeTimeline } from '../ui/SiegeTimeline.js';
 import { ConsequenceShot } from '../ui/ConsequenceShot.js';
+import { SupplyMap } from '../ui/SupplyMap.js';
 import { IntelFolder } from '../ui/IntelFolder.js';
 import { DecisionSheet } from '../ui/DecisionSheet.js';
 import { INTEL_BY_DAY } from '../data/intel.js';
@@ -121,6 +122,8 @@ export class OpeningScene extends Scene {
    *   sfx: import('../audio/Sfx.js').Sfx,
    *   consequenceImages?: Record<string, HTMLImageElement>,
    *   cinematicImages?: Record<string, HTMLImageElement>,
+   *   state?: import('../game/GameState.js').GameState,
+   *   supplyEnabled?: boolean,
    *   startAtRinging?: boolean,
    *   startAtDesk?: boolean,
    * }} opts
@@ -128,6 +131,7 @@ export class OpeningScene extends Scene {
   constructor({
     keyboard, pointer, audio, sfx,
     consequenceImages = {}, cinematicImages = {},
+    state = null, supplyEnabled = false,
     startAtRinging = false, startAtDesk = false,
   }) {
     super('OpeningScene');
@@ -139,6 +143,10 @@ export class OpeningScene extends Scene {
     this.startAtDesk = startAtDesk;
     this.consequenceImages = consequenceImages;
     this.cinematicImages = cinematicImages;
+    this.state = state;
+    this.supplyEnabled = supplyEnabled;
+    this.supplyDone = Boolean(state?.allocations?.[1]);
+    this.supply = new SupplyMap();
 
     this.subtitles = new Subtitles({
       onBlip: (who) => {
@@ -200,6 +208,8 @@ export class OpeningScene extends Scene {
   }
 
   onEnter() {
+    this.supply.visible = false;
+    this.supplyDone = Boolean(this.state?.allocations?.[1]);
     this.unsubs.push(
       this.keyboard.onPress('Space', () => this.advance()),
       this.keyboard.onPress('Enter', () => this.advance()),
@@ -257,6 +267,7 @@ export class OpeningScene extends Scene {
     this.sheet.update(dt);
     this.timeline.update(dt);
     this.consequence.update(dt);
+    this.supply.update(dt);
 
     // 开场黑幕：点击后 1 秒内退掉
     if (this.phase === 'start') {
@@ -403,6 +414,8 @@ export class OpeningScene extends Scene {
     const special = INTEL_BY_DAY[1]?.special;
     if (!special?.results?.[opt.id]) return;
     this.microChoice = opt.id;
+    // 桌面城图要用到第一发炮弹的处置结果；先落状态，onContinue 里会幂等重放。
+    this.state?.applyMicroChoice(1, opt.id);
     this.sfx.stamp();
     this.phase = 'specialAfter';
     this.phaseT = 0;
@@ -570,11 +583,33 @@ export class OpeningScene extends Scene {
     this.phase = 'aftermath';
     this.phaseT = 0;
     this.sfx.stamp();
+    // 头版口径先落状态，桌面城图里的账目/民心才跟得上。onContinue 会幂等重放。
+    this.state?.applyOpeningChoice(opt.id);
     this.#showConsequence(
       `opening-${opt.id}`,
       opt.aftermath,
-      () => this.openNight(),
+      () => this.#afterHeadline(),
     );
+  }
+
+  /** 头版后果之后，第 1 天也摊开桌面城图；分完才收夜。 */
+  #afterHeadline() {
+    if (this.supplyEnabled && this.state && !this.supplyDone && !this.state.allocations?.[1]) {
+      this.phase = 'supply';
+      this.phaseT = 0;
+      this.sfx.paper();
+      this.supply.open({
+        day: 1,
+        state: this.state,
+        images: { ...this.cinematicImages, ...this.consequenceImages },
+        onDone: () => {
+          this.supplyDone = true;
+          this.openNight();
+        },
+      });
+      return;
+    }
+    this.openNight();
   }
 
   /**
@@ -613,6 +648,10 @@ export class OpeningScene extends Scene {
   }
 
   escape() {
+    if (this.supply.visible) {
+      this.supply.escape();
+      return;
+    }
     if (this.phase === 'capFilm') {
       this.#endCapFilm();
       return;
@@ -630,6 +669,10 @@ export class OpeningScene extends Scene {
 
   /** @param {number} i */
   pick(i) {
+    if (this.supply.visible) {
+      this.supply.pick(i);
+      return;
+    }
     if (this.sheet.visible) {
       const opt = this.sheet.options[i];
       if (!opt) return;
@@ -650,6 +693,10 @@ export class OpeningScene extends Scene {
    * 选择阶段不在这里推进，必须点纸片或按 1/2/3。
    */
   advance() {
+    if (this.supply.visible) {
+      this.supply.advance();
+      return true;
+    }
     if (this.intel.visible) {
       this.intel.advance();
       return true;
@@ -740,6 +787,10 @@ export class OpeningScene extends Scene {
    * @param {number} y
    */
   click(x, y) {
+    if (this.supply.visible) {
+      this.supply.click(x, y);
+      return;
+    }
     if (this.intel.visible) {
       const what = this.intel.click(x, y);
       if (what !== 'none') this.sfx.paper();
@@ -802,6 +853,10 @@ export class OpeningScene extends Scene {
    * @param {number} y
    */
   move(x, y) {
+    if (this.supply.visible) {
+      this.supply.move(x, y);
+      return;
+    }
     if (this.intel.visible) this.intel.setHover(x, y);
     if (this.sheet.visible) this.sheet.setHover(x, y);
     this.choice.setHover(x, y);
@@ -845,6 +900,8 @@ export class OpeningScene extends Scene {
     this.consequence.close();
     this.consequenceRest = [];
     this.consequenceDone = null;
+    this.supply.visible = false;
+    this.supplyDone = false;
     this.sfx.stopAmbient();
   }
 
@@ -905,6 +962,11 @@ export class OpeningScene extends Scene {
 
     if (this.consequence.visible) {
       this.consequence.render(ctx);
+      return;
+    }
+
+    if (this.supply.visible) {
+      this.supply.render(ctx);
       return;
     }
 
@@ -995,6 +1057,9 @@ export class OpeningScene extends Scene {
       microChoice: this.microChoice,
       consequence: this.consequence.snapshot(),
       timeline: this.timeline.snapshot(),
+      supplyEnabled: this.supplyEnabled,
+      supplyDone: this.supplyDone,
+      supply: this.supply.snapshot(),
       errors: window.__errors ?? [],
     };
   }
@@ -1019,6 +1084,8 @@ export class OpeningScene extends Scene {
         return true;
       },
       restart: () => this.restart(),
+      supply: () => this.supply.debug(),
+      supplySnapshot: () => this.supply.snapshot(),
       snapshot: () => this.snapshot(),
     };
   }
