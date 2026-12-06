@@ -1,22 +1,33 @@
 // @ts-check
 
 import { Scene } from './Scene.js';
-import { drawOffice } from '../art/OfficeArt.js';
+import {
+  drawOffice, DESK_PHONE_BOX, DESK_CAP_BOX, DESK_FILE_BOX,
+} from '../art/OfficeArt.js';
 import { Subtitles } from '../ui/Subtitles.js';
 import { HeadlineChoice } from '../ui/HeadlineChoice.js';
+import { SiegeTimeline } from '../ui/SiegeTimeline.js';
+import { ConsequenceShot } from '../ui/ConsequenceShot.js';
+import { IntelFolder } from '../ui/IntelFolder.js';
+import { DecisionSheet } from '../ui/DecisionSheet.js';
+import { INTEL_BY_DAY } from '../data/intel.js';
+import {
+  drawCover, drawFilmGrain, drawLetterbox, drawVignette,
+} from '../art/CinematicArt.js';
 
+const FONT_24 = '24px "Fusion Pixel 12px Monospaced SC", monospace';
 const FONT_12 = '12px "Fusion Pixel 12px Monospaced SC", monospace';
 const FONT_8 = '8px "Fusion Pixel 8px Monospaced SC", monospace';
 
 const CALL_LINES = [
   { who: '你', text: '喂。' },
-  { who: '电话', text: '北线撤下来了。铁路两点断的。' },
-  { who: '电话', text: '敌军离南门不到六公里。南门只剩两个连。' },
+  { who: '电话', text: '北线撤下来了。桥没了。' },
+  { who: '电话', text: '南门的人不够。秦戍在等你的话。' },
   { who: '电话', text: '粮仓的实数，不是报表上那个数。' },
-  { who: '你', text: '多少。' },
-  { who: '电话', text: '二十天。按现在的配给，二十天。' },
+  { who: '你', text: '差多少。' },
+  { who: '电话', text: '差一半。撑不到解冻。' },
   { who: '你', text: '援军呢。' },
-  { who: '电话', text: '南线说还在集结。没有日期。' },
+  { who: '电话', text: '朔京没有日期。你比我清楚。' },
   { who: '电话', text: '天一亮，晨报就要印。头版你定。' },
 ];
 
@@ -27,7 +38,7 @@ const OPTIONS = [
     sub: '援军没有日期。',
     crowd: 1,
     aftermath: [
-      { who: '窗外', text: '第一批人往南门走。有人把报纸举过头顶。' },
+      { who: '窗外', text: '第一批人往南门走。有人把报纸揣进怀里。' },
       { text: '第一份报纸送到桌上时，油墨还没干。' },
     ],
   },
@@ -53,6 +64,50 @@ const OPTIONS = [
   },
 ];
 
+/** 军帽接出的主线背景：战争、主角、以及他答应过的事。 */
+const CAP_FILM = [
+  {
+    key: 'trench',
+    title: '北线 · 三年前',
+    lines: [
+      '北岭不是前线。至少在战报里不是。',
+      '三年前，铁路把这座城和首都连在一起。今年冬天，铁路断了。',
+    ],
+  },
+  {
+    key: 'city',
+    title: '围城 · 第十七天',
+    lines: [
+      '敌军从三面合围。友军在北线后撤。',
+      '首都的命令只有四个字：守住北岭。',
+    ],
+  },
+  {
+    key: 'ration',
+    title: '城防委员会 · 05:20',
+    lines: [
+      '城里还有八万人。粮仓的实数，只够二十天。',
+      '你原本在军需处。现在，全城每天吃多少，由你签字。',
+    ],
+  },
+  {
+    key: 'press',
+    title: '晨报 · 头版',
+    lines: [
+      '晨报每天都说城防稳固。',
+      '你知道那是假的。可你也在那张报纸上签过字。',
+    ],
+  },
+  {
+    key: 'office',
+    title: '你 · 值班室',
+    lines: [
+      '你答应过一件事：让这座城活到解冻。',
+      '你期望，三十天后，城门还开着。',
+    ],
+  },
+];
+
 /**
  * 开局：点击开始 → 台灯亮 → 电话响 → 接电话 → 定头版 → 窗外反应 → 标题。
  * 一屋一窗一桌，不走路、不翻面板。
@@ -64,16 +119,26 @@ export class OpeningScene extends Scene {
    *   pointer: import('../platform/Pointer.js').Pointer,
    *   audio: import('../audio/TextBlip.js').TextBlip,
    *   sfx: import('../audio/Sfx.js').Sfx,
+   *   consequenceImages?: Record<string, HTMLImageElement>,
+   *   cinematicImages?: Record<string, HTMLImageElement>,
    *   startAtRinging?: boolean,
+   *   startAtDesk?: boolean,
    * }} opts
    */
-  constructor({ keyboard, pointer, audio, sfx, startAtRinging = false }) {
+  constructor({
+    keyboard, pointer, audio, sfx,
+    consequenceImages = {}, cinematicImages = {},
+    startAtRinging = false, startAtDesk = false,
+  }) {
     super('OpeningScene');
     this.keyboard = keyboard;
     this.pointer = pointer;
     this.audio = audio;
     this.sfx = sfx;
     this.startAtRinging = startAtRinging;
+    this.startAtDesk = startAtDesk;
+    this.consequenceImages = consequenceImages;
+    this.cinematicImages = cinematicImages;
 
     this.subtitles = new Subtitles({
       onBlip: (who) => {
@@ -82,8 +147,20 @@ export class OpeningScene extends Scene {
       },
     });
     this.choice = new HeadlineChoice();
+    this.intel = new IntelFolder();
+    this.sheet = new DecisionSheet();
+    this.microChoice = null;
+    this.timeline = new SiegeTimeline();
+    this.timelineAuto = false;
+    this.consequence = new ConsequenceShot();
 
-    /** @type {'start'|'intro'|'ringing'|'call'|'choice'|'aftermath'|'title'} */
+    /** 后果图关掉后要继续的对白和回调。 */
+    /** @type {{ who?: string, text: string }[]} */
+    this.consequenceRest = [];
+    /** @type {(() => void) | null} */
+    this.consequenceDone = null;
+
+    /** @type {'start'|'intro'|'desk'|'capLift'|'capLine'|'capAsk'|'capFilm'|'intel'|'specialIntro'|'special'|'specialAfter'|'ringing'|'call'|'choice'|'aftermath'|'night'|'title'} */
     this.phase = 'start';
     this.t = 0;
     this.phaseT = 0;
@@ -93,6 +170,17 @@ export class OpeningScene extends Scene {
     this.ringTimer = 0;
     this.artilleryTimer = 5.5;
     this.shake = 0;
+
+    // 转场后的案头：先看帽子和文件袋，电话暂时不响。
+    this.desk = { cap: false, file: false };
+    this.deskRingTimer = -1;
+    // 军官帽拿起动画与“是否观看主线剧情”小流程。
+    this.capLift = 0;
+    this.capFlowDone = false;
+    this.filmShot = 0;
+    this.filmT = 0;
+    this.filmFade = 0;
+    this.filmHold = 0;
 
     this.lampOn = false;
     this.startDim = 0.30;
@@ -120,12 +208,27 @@ export class OpeningScene extends Scene {
       this.keyboard.onPress('Digit2', () => this.pick(1)),
       this.keyboard.onPress('Digit3', () => this.pick(2)),
       this.keyboard.onPress('KeyR', () => this.restart()),
+      this.keyboard.onPress('Escape', () => this.escape()),
+      this.keyboard.onPress('ArrowLeft', () => this.stepTimeline(-1)),
+      this.keyboard.onPress('ArrowRight', () => this.stepTimeline(1)),
       this.pointer.onClick((p) => this.click(p.x, p.y)),
       this.pointer.onMove((p) => this.move(p.x, p.y)),
     );
 
-    // 从入场动画接进来：不再播标题，直接亮灯、电话响。
-    if (this.startAtRinging) {
+    // 从电影转场接进来：先亮灯，桌上摆帽子和文件袋，电话在但不响。
+    if (this.startAtDesk) {
+      this.lampOn = true;
+      this.phase = 'desk';
+      this.phaseT = 0;
+      this.ringing = false;
+      this.offHook = false;
+      this.desk = { cap: false, file: false };
+      this.deskRingTimer = -1;
+      this.capLift = 0;
+      this.capFlowDone = false;
+      this.ambientWanted = true;
+    } else if (this.startAtRinging) {
+      // 兼容旧入口：直接进入响铃。
       this.lampOn = true;
       this.phase = 'ringing';
       this.phaseT = 0;
@@ -150,6 +253,10 @@ export class OpeningScene extends Scene {
 
     this.subtitles.update(dt);
     this.choice.update(dt);
+    this.intel.update(dt);
+    this.sheet.update(dt);
+    this.timeline.update(dt);
+    this.consequence.update(dt);
 
     // 开场黑幕：点击后 1 秒内退掉
     if (this.phase === 'start') {
@@ -161,7 +268,37 @@ export class OpeningScene extends Scene {
     }
 
     if (this.phase === 'intro' && this.phaseT > 1.15) {
-      this.#startRinging();
+      this.openIntel();
+    }
+
+    // 两件都看过之后，留半秒安静，再翻开第一天的情报夹。
+    if (this.phase === 'desk' && this.deskRingTimer >= 0) {
+      this.deskRingTimer -= dt;
+      if (this.deskRingTimer <= 0) {
+        this.deskRingTimer = -1;
+        this.openIntel();
+      }
+    }
+
+    // 军官帽：拿起来 → 沉默 → 问要不要看主线剧情。
+    if (this.phase === 'capLift') {
+      this.capLift = Math.min(1, this.capLift + dt / 0.55);
+      if (this.capLift >= 1) this.#openCapLine();
+    }
+
+    // 主线背景：自动往下播，读完一句停 2.4 秒；点击立即下一句。
+    if (this.phase === 'capFilm') {
+      this.filmT += dt;
+      this.filmFade = Math.min(1, this.filmFade + dt / 0.55);
+      if (this.subtitles.visible && this.subtitles.isComplete) {
+        this.filmHold += dt;
+        if (this.filmHold > 2.4) {
+          this.filmHold = 0;
+          this.subtitles.advance();
+        }
+      } else {
+        this.filmHold = 0;
+      }
     }
 
     if (this.phase === 'ringing') {
@@ -204,7 +341,98 @@ export class OpeningScene extends Scene {
     this.phaseT = 0;
     this.ringing = true;
     this.ringTimer = 0;
+    this.deskRingTimer = -1;
     this.sfx.ring();
+  }
+
+  /** 第一天 05:20：先读情报夹；合上后接第一发炮弹。 */
+  openIntel() {
+    if (this.intel.visible) return;
+    const data = INTEL_BY_DAY[1];
+    if (!data) {
+      this.#startRinging();
+      return;
+    }
+    this.phase = 'intel';
+    this.phaseT = 0;
+    this.deskRingTimer = -1;
+    this.sfx.paper();
+    this.intel.open({
+      day: 1,
+      data,
+      images: this.consequenceImages,
+      echoLines: [],
+      onDone: () => this.openSpecialIntro(),
+    });
+  }
+
+  openSpecialIntro() {
+    const special = INTEL_BY_DAY[1]?.special;
+    if (!special?.intro?.length) {
+      this.#startRinging();
+      return;
+    }
+    this.phase = 'specialIntro';
+    this.phaseT = 0;
+    this.subtitles.start(
+      special.intro.map((text) => ({ who: special.who ?? '窗外', text })),
+      () => this.openSpecialSheet(),
+    );
+  }
+
+  openSpecialSheet() {
+    const special = INTEL_BY_DAY[1]?.special;
+    if (!special) {
+      this.#startRinging();
+      return;
+    }
+    this.phase = 'special';
+    this.phaseT = 0;
+    this.sfx.paper();
+    this.sheet.open({
+      header: special.title ?? '值班记录',
+      day: special.header,
+      prompt: special.question,
+      options: special.options,
+      onPick: (opt) => this.chooseSpecial(opt),
+    });
+  }
+
+  /** @param {{ id: string, label: string, sub?: string }} opt */
+  chooseSpecial(opt) {
+    const special = INTEL_BY_DAY[1]?.special;
+    if (!special?.results?.[opt.id]) return;
+    this.microChoice = opt.id;
+    this.sfx.stamp();
+    this.phase = 'specialAfter';
+    this.phaseT = 0;
+    this.subtitles.start(
+      (special.results[opt.id].lines ?? []).map((text) => ({ who: special.who ?? '窗外', text })),
+      () => this.#startRinging(),
+    );
+  }
+
+  /** 头版后果之后，按第一发炮弹的处置收一夜，再上标题卡。 */
+  openNight() {
+    const night = INTEL_BY_DAY[1]?.night;
+    if (!night) {
+      this.#showTitle();
+      return;
+    }
+    const lines = [...(night.common ?? []), ...(night.variants?.[this.microChoice] ?? [])];
+    if (!lines.length) {
+      this.#showTitle();
+      return;
+    }
+    this.phase = 'night';
+    this.phaseT = 0;
+    this.subtitles.start(lines.map((text) => ({ text })), () => this.#showTitle());
+  }
+
+  #showTitle() {
+    this.phase = 'title';
+    this.phaseT = 0;
+    this.sfx.bell();
   }
 
   answer() {
@@ -226,6 +454,113 @@ export class OpeningScene extends Scene {
   }
 
   /**
+   * 案头阶段：点帽子/文件袋，两件都点过之后电话才响。
+   * @param {number} x
+   * @param {number} y
+   */
+  #inspectDesk(x, y) {
+    const inside = (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+    if (inside(DESK_CAP_BOX) && !this.desk.cap && !this.capFlowDone) {
+      this.desk.cap = true;
+      this.capLift = 0;
+      this.phase = 'capLift';
+      this.phaseT = 0;
+      this.sfx.click(640);
+      return;
+    }
+    if (inside(DESK_FILE_BOX) && !this.desk.file) {
+      this.desk.file = true;
+      this.sfx.paper();
+    }
+    this.#maybeRing();
+  }
+
+  /** 帽子和文件都看完、且帽子的小流程走完，电话才响。 */
+  #maybeRing() {
+    if (!this.capFlowDone) return;
+    if (this.desk.cap && this.desk.file && this.deskRingTimer < 0) {
+      this.deskRingTimer = 0.55;
+    }
+  }
+
+  /** 帽子的独白只留省略号，别替主角解释。 */
+  #openCapLine() {
+    this.capLift = 1;
+    this.phase = 'capLine';
+    this.phaseT = 0;
+    this.subtitles.start([{ who: '你', text: '...........' }], () => this.#openCapAsk());
+  }
+
+  #openCapAsk() {
+    this.phase = 'capAsk';
+    this.phaseT = 0;
+    this.sfx.paper();
+    this.sheet.open({
+      header: '值班记录',
+      day: '05:20',
+      prompt: '是否观看主线剧情？',
+      options: [
+        { id: 'watch', label: '观看主线剧情', sub: '开场那段' },
+        { id: 'skip', label: '先不看', sub: '继续值班' },
+      ],
+      onPick: (opt) => {
+        if (opt.id === 'watch') {
+          this.#startCapFilm();
+        } else {
+          this.#afterCap();
+        }
+      },
+    });
+  }
+
+  #startCapFilm() {
+    this.phase = 'capFilm';
+    this.phaseT = 0;
+    this.filmShot = 0;
+    this.filmT = 0;
+    this.filmFade = 0;
+    this.filmHold = 0;
+    this.#startFilmShot(0);
+  }
+
+  /** @param {number} index */
+  #startFilmShot(index) {
+    const shot = CAP_FILM[index];
+    if (!shot) {
+      this.#endCapFilm();
+      return;
+    }
+    this.filmShot = index;
+    this.filmT = 0;
+    this.filmFade = 0;
+    this.filmHold = 0;
+    this.sfx.click(480);
+    this.subtitles.start(shot.lines.map((text) => ({ text })), () => {
+      if (this.phase !== 'capFilm') return;
+      if (index + 1 < CAP_FILM.length) this.#startFilmShot(index + 1);
+      else this.#endCapFilm();
+    });
+  }
+
+  #endCapFilm() {
+    if (this.phase !== 'capFilm') return;
+    this.subtitles.visible = false;
+    this.subtitles.onDone = null;
+    this.phase = 'desk';
+    this.phaseT = 0;
+    this.capFlowDone = true;
+    this.filmFade = 0;
+    this.#maybeRing();
+  }
+
+  #afterCap() {
+    this.phase = 'desk';
+    this.phaseT = 0;
+    this.capFlowDone = true;
+    this.#maybeRing();
+  }
+
+  /**
    * @param {{ id: string, headline: string, sub?: string, crowd?: number, aftermath: { who?: string, text: string }[] }} opt
    */
   choose(opt) {
@@ -235,15 +570,73 @@ export class OpeningScene extends Scene {
     this.phase = 'aftermath';
     this.phaseT = 0;
     this.sfx.stamp();
-    this.subtitles.start(opt.aftermath, () => {
-      this.phase = 'title';
-      this.phaseT = 0;
-      this.sfx.bell();
+    this.#showConsequence(
+      `opening-${opt.id}`,
+      opt.aftermath,
+      () => this.openNight(),
+    );
+  }
+
+  /**
+   * 先看后果静帧，再回办公室放下半句。
+   * @param {string} key
+   * @param {{ who?: string, text: string }[]} lines
+   * @param {() => void} done
+   */
+  #showConsequence(key, lines, done) {
+    const [first, ...rest] = lines;
+    if (!first) {
+      done();
+      return;
+    }
+    this.consequenceRest = rest;
+    this.consequenceDone = done;
+    this.consequence.open({
+      key,
+      speaker: first.who ?? '',
+      caption: first.text,
+      images: this.consequenceImages,
     });
+  }
+
+  /** 后果图至少停留 0.4 秒；剩余对白回到办公室继续。 */
+  closeConsequence() {
+    if (!this.consequence.ready()) return false;
+    this.consequence.close();
+    const rest = this.consequenceRest;
+    const done = this.consequenceDone;
+    this.consequenceRest = [];
+    this.consequenceDone = null;
+    if (rest.length) this.subtitles.start(rest, done ?? undefined);
+    else if (done) done();
+    return true;
+  }
+
+  escape() {
+    if (this.phase === 'capFilm') {
+      this.#endCapFilm();
+      return;
+    }
+    if (this.intel.visible) {
+      this.intel.close();
+      return;
+    }
+    if (this.timeline.visible) {
+      this.closeTimeline();
+      return;
+    }
+    if (this.consequence.visible) this.closeConsequence();
   }
 
   /** @param {number} i */
   pick(i) {
+    if (this.sheet.visible) {
+      const opt = this.sheet.options[i];
+      if (!opt) return;
+      this.sheet.index = i;
+      this.sheet.confirm();
+      return;
+    }
     if (!this.choice.visible) return;
     const opt = this.choice.options[i];
     if (!opt) return;
@@ -252,29 +645,87 @@ export class OpeningScene extends Scene {
   }
 
   /**
-   * 空格 / 点击：开始、接电话、推进对白。
+   * 空格：开始、推进对白。
+   * 案头阶段不能跳过；接电话必须点电话本身，键盘不代劳。
    * 选择阶段不在这里推进，必须点纸片或按 1/2/3。
    */
   advance() {
+    if (this.intel.visible) {
+      this.intel.advance();
+      return true;
+    }
+    if (this.sheet.visible) {
+      this.sheet.confirm();
+      return true;
+    }
+    if (this.timeline.visible) {
+      this.closeTimeline();
+      return true;
+    }
+    if (this.consequence.visible) {
+      this.closeConsequence();
+      return true;
+    }
     if (this.phase === 'start') {
       this.start();
       return true;
     }
-    if (this.phase === 'ringing') {
-      this.answer();
+    if (this.phase === 'capLine') {
+      return this.subtitles.advance();
+    }
+    if (this.phase === 'capFilm') {
+      this.filmHold = 0;
+      if (this.subtitles.visible) return this.subtitles.advance();
       return true;
     }
-    if (this.phase === 'call' || this.phase === 'aftermath') {
+    if (this.phase === 'desk') {
+      // 必须真的点帽子和文件袋，不能靠空格跳过案头。
+      return false;
+    }
+    if (this.phase === 'ringing') {
+      // 接电话必须真的点电话；键盘不代劳，避免误接。
+      return false;
+    }
+    if (
+      this.phase === 'call'
+      || this.phase === 'specialIntro'
+      || this.phase === 'specialAfter'
+      || this.phase === 'aftermath'
+      || this.phase === 'night'
+    ) {
       return this.subtitles.advance();
     }
     if (this.phase === 'title') {
-      return this.continueToDay();
+      this.openTimeline(true);
+      return true;
     }
     return false;
   }
 
+  /** 标题卡之后先看 30 天战局，再进第 2 天。 */
+  openTimeline(auto = false) {
+    this.timelineAuto = auto;
+    this.timeline.open({ currentSiege: 17 });
+    this.sfx.paper();
+  }
+
+  closeTimeline() {
+    if (!this.timeline.visible || !this.timeline.ready()) return;
+    this.timeline.close();
+    this.sfx.paper();
+    if (this.timelineAuto) {
+      this.timelineAuto = false;
+      this.continueToDay();
+    }
+  }
+
+  /** @param {number} delta */
+  stepTimeline(delta) {
+    if (this.timeline.visible) this.timeline.step(delta);
+  }
+
   /**
-   * 标题卡之后进入 D-29。用微任务推迟换场，避免同一次点击被新场景重复处理。
+   * 标题卡之后进入第 2 天。用微任务推迟换场，避免同一次点击被新场景重复处理。
    * @returns {boolean}
    */
   continueToDay() {
@@ -289,24 +740,60 @@ export class OpeningScene extends Scene {
    * @param {number} y
    */
   click(x, y) {
+    if (this.intel.visible) {
+      const what = this.intel.click(x, y);
+      if (what !== 'none') this.sfx.paper();
+      return;
+    }
+    if (this.sheet.visible) {
+      if (this.sheet.clickAt(x, y)) this.sfx.click(640);
+      return;
+    }
+    if (this.timeline.visible) {
+      if (this.timeline.clickAt(x, y) === 'close') this.closeTimeline();
+      return;
+    }
+    if (this.consequence.visible) {
+      this.closeConsequence();
+      return;
+    }
     if (this.phase === 'start') {
       this.start();
       return;
     }
+    if (this.phase === 'capLine') {
+      this.subtitles.advance();
+      return;
+    }
+    if (this.phase === 'capWatch') {
+      this.#afterCap();
+      return;
+    }
+    if (this.phase === 'desk') {
+      this.#inspectDesk(x, y);
+      return;
+    }
     if (this.phase === 'ringing') {
-      this.answer();
+      const b = DESK_PHONE_BOX;
+      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) this.answer();
       return;
     }
     if (this.phase === 'choice') {
       this.choice.clickAt(x, y);
       return;
     }
-    if (this.phase === 'call' || this.phase === 'aftermath') {
+    if (
+      this.phase === 'call'
+      || this.phase === 'specialIntro'
+      || this.phase === 'specialAfter'
+      || this.phase === 'aftermath'
+      || this.phase === 'night'
+    ) {
       this.subtitles.advance();
       return;
     }
     if (this.phase === 'title') {
-      this.continueToDay();
+      this.openTimeline(true);
     }
   }
 
@@ -315,6 +802,8 @@ export class OpeningScene extends Scene {
    * @param {number} y
    */
   move(x, y) {
+    if (this.intel.visible) this.intel.setHover(x, y);
+    if (this.sheet.visible) this.sheet.setHover(x, y);
     this.choice.setHover(x, y);
   }
 
@@ -327,6 +816,14 @@ export class OpeningScene extends Scene {
     this.ringTimer = 0;
     this.artilleryTimer = 5.5;
     this.shake = 0;
+    this.desk = { cap: false, file: false };
+    this.deskRingTimer = -1;
+    this.capLift = 0;
+    this.capFlowDone = false;
+    this.filmShot = 0;
+    this.filmT = 0;
+    this.filmFade = 0;
+    this.filmHold = 0;
     this.lampOn = false;
     this.startDim = 0.30;
     this.ambientWanted = false;
@@ -338,12 +835,55 @@ export class OpeningScene extends Scene {
     this.subtitles.onDone = null;
     this.choice.visible = false;
     this.choice.onPick = null;
+    this.intel.visible = false;
+    this.intel.onDone = null;
+    this.sheet.visible = false;
+    this.sheet.onPick = null;
+    this.microChoice = null;
+    this.timeline.close();
+    this.timelineAuto = false;
+    this.consequence.close();
+    this.consequenceRest = [];
+    this.consequenceDone = null;
     this.sfx.stopAmbient();
+  }
+
+  /**
+   * 主线背景静帧：黑边 + 缓慢推镜 + 字幕，复用序幕的十张电影底图。
+   * @param {CanvasRenderingContext2D} ctx
+   */
+  #drawCapFilm(ctx) {
+    const shot = CAP_FILM[this.filmShot] ?? CAP_FILM[0];
+    ctx.fillStyle = '#020304';
+    ctx.fillRect(0, 0, 480, 270);
+
+    const img = this.cinematicImages?.[shot.key];
+    const zoom = 1.015 + Math.min(1, this.filmT / 14) * 0.035;
+    const shown = drawCover(ctx, img, { zoom, alpha: Math.min(1, this.filmFade) });
+    if (!shown) drawOffice(ctx, this.t, { lampOn: true });
+
+    drawVignette(ctx, 0.42);
+    drawFilmGrain(ctx, this.t);
+    drawLetterbox(ctx, 25);
+
+    text(ctx, shot.title, 24, 6, 'rgba(215, 160, 82, 0.86)', FONT_8);
+    text(ctx, '空格 / 点击 下一句 · Esc 跳过', 456, 6, 'rgba(232, 223, 200, 0.52)', FONT_8, 'right');
+
+    if (this.filmFade < 1) {
+      ctx.fillStyle = `rgba(2, 4, 7, ${1 - this.filmFade})`;
+      ctx.fillRect(0, 0, 480, 270);
+    }
+    this.subtitles.render(ctx);
   }
 
   /** @param {import('../render/Renderer2D.js').Renderer2D} renderer */
   render(renderer) {
     const ctx = renderer.ctx;
+
+    if (this.phase === 'capFilm') {
+      this.#drawCapFilm(ctx);
+      return;
+    }
 
     drawOffice(ctx, this.t, {
       ringing: this.ringing,
@@ -353,13 +893,31 @@ export class OpeningScene extends Scene {
       crowd: this.crowd,
       shake: this.shake,
       lampOn: this.lampOn,
+      deskItems: this.startAtDesk,
+      deskT: this.t,
+      capLift: this.capLift,
     });
+
+    if (this.timeline.visible) {
+      this.timeline.render(ctx);
+      return;
+    }
+
+    if (this.consequence.visible) {
+      this.consequence.render(ctx);
+      return;
+    }
+
+    if (this.intel.visible) {
+      this.intel.render(ctx);
+      return;
+    }
 
     if (this.phase === 'start') {
       ctx.fillStyle = `rgba(0, 0, 0, ${this.startDim})`;
       ctx.fillRect(0, 0, 480, 270);
       spaced(ctx, '北岭', 240, 68, 24, 8, '#e8dfc8');
-      text(ctx, '距解冻 30 天 · 05:40', 240, 100, '#c9a05a', FONT_8, 'center');
+      text(ctx, '围城第 17 天 · 距解冻 14 天 · 05:40', 240, 100, '#c9a05a', FONT_8, 'center');
       const pulse = 0.82 + Math.sin(this.t * 3) * 0.10;
       text(ctx, '点击开始', 241, 129, 'rgba(0, 0, 0, 0.85)', FONT_12, 'center');
       text(ctx, '点击开始', 240, 128, `rgba(232, 223, 200, ${pulse})`, FONT_12, 'center');
@@ -368,6 +926,20 @@ export class OpeningScene extends Scene {
 
     this.subtitles.render(ctx);
     this.choice.render(ctx);
+    this.sheet.render(ctx);
+
+    if (this.phase === 'desk') {
+      // 左上角提示：只留这一行，别再加任务面板。
+      const hint = 0.62 + Math.sin(this.t * 1.9) * 0.16;
+      const hintText = this.desk.cap
+        ? '点击机密文件档案'
+        : this.desk.file
+          ? '点击军官帽'
+          : '点击军官帽和机密文件档案';
+      text(ctx, hintText, 14, 7, `rgba(240, 196, 118, ${hint})`, FONT_12);
+      ctx.fillStyle = `rgba(190, 135, 60, ${0.24 + hint * 0.25})`;
+      ctx.fillRect(14, 22, 150, 1);
+    }
 
     if (this.phase === 'title') {
       const fade = Math.min(0.88, this.phaseT * 1.2);
@@ -381,7 +953,7 @@ export class OpeningScene extends Scene {
       ctx.fillRect(136, 90, 208, 1);
 
       spaced(ctx, '北岭', 240, 100, 24, 8, '#e8dfc8');
-      text(ctx, '距解冻 30 天 · 05:40', 240, 136, '#c9a05a', FONT_8, 'center');
+      text(ctx, '围城第 17 天 · 距解冻 14 天 · 05:40', 240, 136, '#c9a05a', FONT_8, 'center');
       if (this.headline) {
         text(ctx, `头版 · ${this.headline}`, 240, 154, 'rgba(232, 223, 200, 0.92)', FONT_12, 'center');
       }
@@ -401,11 +973,28 @@ export class OpeningScene extends Scene {
       chosen: this.chosen,
       headline: this.headline,
       crowd: this.crowd,
+      desk: { cap: this.desk.cap, file: this.desk.file },
+      capLift: this.capLift,
+      capFlowDone: this.capFlowDone,
+      film: this.phase === 'capFilm'
+        ? {
+            shot: this.filmShot,
+            total: CAP_FILM.length,
+            label: CAP_FILM[this.filmShot]?.title ?? '',
+            line: this.subtitles.visible ? this.subtitles.index : -1,
+          }
+        : null,
+      deskRingTimer: this.deskRingTimer,
       audio: this.audio.ctx?.state ?? 'none',
       subtitle: this.subtitles.visible
         ? { index: this.subtitles.index, text: this.subtitles.lines[this.subtitles.index]?.text ?? '' }
         : null,
       choice: this.choice.visible ? { index: this.choice.index, options: this.choice.options.map((o) => o.id) } : null,
+      intel: this.intel.visible ? this.intel.snapshot() : null,
+      sheet: this.sheet.snapshot(),
+      microChoice: this.microChoice,
+      consequence: this.consequence.snapshot(),
+      timeline: this.timeline.snapshot(),
       errors: window.__errors ?? [],
     };
   }
@@ -417,6 +1006,18 @@ export class OpeningScene extends Scene {
       answer: () => this.answer(),
       advance: () => this.advance(),
       pick: (i) => this.pick(Number(i)),
+      /** 测试用：跳过开场情报夹/第一发炮弹，直接响铃。 */
+      skipMorning: () => {
+        if (!['intel', 'specialIntro', 'special', 'specialAfter'].includes(this.phase)) return false;
+        this.intel.visible = false;
+        this.intel.onDone = null;
+        this.sheet.visible = false;
+        this.sheet.onPick = null;
+        this.subtitles.visible = false;
+        this.subtitles.onDone = null;
+        this.#startRinging();
+        return true;
+      },
       restart: () => this.restart(),
       snapshot: () => this.snapshot(),
     };

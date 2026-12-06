@@ -17,6 +17,8 @@ export class Pointer {
     this.moveHandlers = [];
     /** @type {Array<(pos:{x:number,y:number})=>void>} */
     this.clickHandlers = [];
+    /** @type {Array<(pos:{x:number,y:number})=>void>} */
+    this.upHandlers = [];
 
     target.addEventListener('mousemove', (e) => {
       const p = this.pixel.clientToLogical(
@@ -31,6 +33,11 @@ export class Pointer {
       const p = this.pixel.clientToLogical(me.clientX, me.clientY);
       for (const fn of this.clickHandlers) fn(p);
     });
+    target.addEventListener('mouseup', (e) => {
+      const me = /** @type {MouseEvent} */ (e);
+      const p = this.pixel.clientToLogical(me.clientX, me.clientY);
+      for (const fn of this.upHandlers) fn(p);
+    });
   }
 
   /**
@@ -42,6 +49,19 @@ export class Pointer {
     return () => {
       const at = this.moveHandlers.indexOf(fn);
       if (at >= 0) this.moveHandlers.splice(at, 1);
+    };
+  }
+
+  /**
+   * 松开左键。拖拽（如沙盘预备队）在 onUp 里落位。
+   * @param {(pos:{x:number,y:number})=>void} fn
+   * @returns {() => void}
+   */
+  onUp(fn) {
+    this.upHandlers.push(fn);
+    return () => {
+      const at = this.upHandlers.indexOf(fn);
+      if (at >= 0) this.upHandlers.splice(at, 1);
     };
   }
 

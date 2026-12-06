@@ -2,7 +2,7 @@
 
 /**
  * 每回合开局的军情图。480×270，纸面手工地图风格。
- * 城市在中间，四周留出敌军距离标记的位置；D-29 只画南面 6 km 的南境前锋。
+ * 城市在中间，四周留出敌军距离标记的位置；第 2 天只画南面 6 km 的南境前锋。
  * 美术仍是程序化占位，但线条、地形、城墙、铁路、河流、标注都按最终信息层级画。
  */
 
@@ -100,10 +100,17 @@ function leader(ctx, x1, y1, x2, y2) {
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} t
- * @param {{ day?: number, threat?: { south?: number | null, north?: number | null, east?: number | null, west?: number | null } }} [opts]
+ * @param {{
+ *   day?: number,
+ *   siegeDay?: number,
+ *   daysToThaw?: number,
+ *   threat?: { south?: number | null, north?: number | null, east?: number | null, west?: number | null },
+ * }} [opts]
  */
 export function drawCityMap(ctx, t, opts = {}) {
-  const day = opts.day ?? 29;
+  const day = opts.day ?? 1;
+  const siegeDay = opts.siegeDay ?? 16 + day;
+  const daysToThaw = opts.daysToThaw ?? 15 - day;
   const threat = opts.threat ?? { south: 6 };
 
   fill(ctx, '#07090a', 0, 0, 480, 270);
@@ -128,7 +135,7 @@ export function drawCityMap(ctx, t, opts = {}) {
   drawThreat(ctx, t, threat);
   drawLabels(ctx);
   drawFrame(ctx);
-  drawCartouche(ctx, day);
+  drawCartouche(ctx, day, siegeDay, daysToThaw);
   drawCompass(ctx);
   drawScale(ctx);
   drawLegend(ctx);
@@ -509,7 +516,7 @@ function drawFrame(ctx) {
 }
 
 /** @param {CanvasRenderingContext2D} ctx */
-function drawCartouche(ctx, day) {
+function drawCartouche(ctx, day, siegeDay, daysToThaw) {
   ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
   ctx.fillRect(25, 18, 178, 44);
   fill(ctx, 'rgba(216, 207, 180, 0.95)', 22, 16, 178, 44);
@@ -519,7 +526,7 @@ function drawCartouche(ctx, day) {
   ctx.strokeStyle = 'rgba(143, 47, 39, 0.65)';
   ctx.strokeRect(26.5, 20.5, 169, 35);
   text(ctx, '北岭城防图', 30, 20, INK, FONT_16, 'left');
-  text(ctx, `D-${day} · 距解冻 ${day} 天`, 30, 40, RED, FONT_12, 'left');
+  text(ctx, `第${day}天 · 围城第${siegeDay}天 · 距解冻${daysToThaw}天`, 30, 40, RED, FONT_8, 'left');
 }
 
 /** @param {CanvasRenderingContext2D} ctx */

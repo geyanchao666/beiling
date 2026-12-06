@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -162,10 +163,13 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     chars = collect_chars()
     print(f"chars={len(chars)}")
-    with tempfile.TemporaryDirectory(prefix="beiling-font-") as tmp:
-        tmp_path = Path(tmp)
+    tmp_path = Path(tempfile.mkdtemp(prefix="beiling-font-"))
+    try:
         for font_spec in FONTS:
             build(font_spec, chars, tmp_path)
+    finally:
+        # Windows 上字体文件可能还被 FreeType 占着，清理失败不报错。
+        shutil.rmtree(tmp_path, ignore_errors=True)
     return 0
 
 

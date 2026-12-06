@@ -159,8 +159,13 @@ export function drawFlag(ctx, x, y, t, o = {}) {
 }
 
 /**
- * 一个会走路的兵：头盔、大衣、步枪、呼吸。
+ * 一个会走路的兵：棉大衣、钢盔或军帽、步枪、背包、绑腿。
  * 脚底在 (x,y)，默认朝右；dir=-1 朝左。
+ *
+ * role:
+ * - rifleman：守军步兵，钢盔、暗红袖标、弹药袋、步枪
+ * - orderly：勤务兵/卫生员，军帽、白袖标、无枪、夹登记板
+ *
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} x
  * @param {number} y
@@ -168,6 +173,7 @@ export function drawFlag(ctx, x, y, t, o = {}) {
  * @param {{
  *   scale?:number, dir?:1|-1, phase?:number, lantern?:boolean,
  *   alpha?:number, rifle?:boolean, coat?:string,
+ *   role?:'rifleman'|'orderly', armband?:boolean,
  * }} [o]
  */
 export function drawSoldier(ctx, x, y, t, o = {}) {
@@ -175,9 +181,14 @@ export function drawSoldier(ctx, x, y, t, o = {}) {
   const dir = o.dir ?? 1;
   const phase = o.phase ?? t * 3.2;
   const alpha = o.alpha ?? 1;
+  const role = o.role ?? (o.rifle === false ? 'orderly' : 'rifleman');
+  const rifleman = role !== 'orderly';
+  const showRifle = rifleman && o.rifle !== false;
   const stride = Math.sin(phase) * 3.1;
   const lift = Math.max(0, Math.cos(phase)) * 1.4;
   const bob = Math.abs(Math.sin(phase)) * 1.1;
+  const coat = o.coat ?? (rifleman ? '#0d151b' : '#0a1116');
+  const showArmband = o.armband ?? true;
 
   ctx.save();
   ctx.globalAlpha *= alpha;
@@ -188,37 +199,61 @@ export function drawSoldier(ctx, x, y, t, o = {}) {
   // 雪地影子
   ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
   ctx.beginPath();
-  ctx.ellipse(2, 1, 12, 2.6, 0, 0, Math.PI * 2);
+  ctx.ellipse(2, 1, rifleman ? 12 : 9, 2.4, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 后腿
+  // 后腿 / 前腿：大衣下摆只到膝盖，绑腿和靴子要能认出来。
+  // 腿占身高将近一半，避免小比例下变成“短腿矮人”。
   ctx.strokeStyle = '#05080b';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(-2, -15);
-  ctx.lineTo(-4 - stride * 0.55, -7);
+  ctx.moveTo(-2, -20);
+  ctx.lineTo(-4 - stride * 0.55, -10);
   ctx.lineTo(-5 - stride, 0);
   ctx.stroke();
-  // 前腿
   ctx.strokeStyle = '#0b1116';
   ctx.beginPath();
-  ctx.moveTo(2, -15);
-  ctx.lineTo(3 + stride * 0.55, -7);
+  ctx.moveTo(2, -20);
+  ctx.lineTo(3 + stride * 0.55, -10);
   ctx.lineTo(4 + stride, -lift);
   ctx.stroke();
-  // 靴子
+  // 绑腿：两道浅色横线，远看能把腿和靴子分开
+  ctx.strokeStyle = 'rgba(145, 175, 185, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-6 - stride * 0.8, -5);
+  ctx.lineTo(-3 - stride * 0.8, -5.4);
+  ctx.moveTo(-5 - stride * 0.95, -2.8);
+  ctx.lineTo(-2 - stride * 0.95, -3.2);
+  ctx.moveTo(3 + stride * 0.8, -5 + lift * 0.35);
+  ctx.lineTo(6 + stride * 0.8, -5.4 + lift * 0.35);
+  ctx.stroke();
+  // 靴子：鞋跟和鞋头分开，别糊成一块
   ctx.fillStyle = '#040607';
   ctx.fillRect(-7 - stride, -1, 5, 2);
   ctx.fillRect(2 + stride, -1 - lift, 5, 2);
+  ctx.fillStyle = 'rgba(150, 178, 186, 0.16)';
+  ctx.fillRect(-7 - stride, 0, 5, 1);
+  ctx.fillRect(2 + stride, -lift, 5, 1);
 
-  // 背包
+  // 上半身整体抬高 5px，和加长的腿接上；头再缩小，比例从 4 头身拉到 6 头身。
+  ctx.save();
+  ctx.translate(0, -5);
+
+  // 背包和卷起的铺盖：给背影一个轮廓，但别让它比人还抢眼
   ctx.fillStyle = '#070b0e';
-  ctx.fillRect(-11, -27, 6, 12);
-  ctx.fillStyle = 'rgba(60, 82, 92, 0.22)';
-  ctx.fillRect(-11, -27, 6, 1);
+  ctx.fillRect(-10.5, -26, 5, 10);
+  ctx.fillStyle = '#0b1216';
+  ctx.fillRect(-11, -28, 6.5, 2.4);
+  ctx.fillStyle = 'rgba(150, 178, 186, 0.18)';
+  ctx.fillRect(-10.5, -26, 1, 9);
+  ctx.fillRect(-11, -28, 5.5, 1);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fillRect(-8.5, -28, 1, 2.4);
+  ctx.fillRect(-6, -28, 1, 2.4);
 
-  // 大衣
-  ctx.fillStyle = o.coat ?? '#0a1015';
+  // 棉大衣：肩宽、腰收、下摆过膝
+  ctx.fillStyle = coat;
   ctx.beginPath();
   ctx.moveTo(-7, -30);
   ctx.lineTo(4, -31);
@@ -229,6 +264,14 @@ export function drawSoldier(ctx, x, y, t, o = {}) {
   ctx.lineTo(-9, -20);
   ctx.closePath();
   ctx.fill();
+
+  // 肩袢：给大衣一个军装的骨架
+  ctx.fillStyle = 'rgba(145, 165, 165, 0.20)';
+  ctx.fillRect(-6, -30, 4, 1);
+  ctx.fillRect(1, -31, 4, 1);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fillRect(-2, -30, 1, 1);
+
   // 下摆分叉
   ctx.fillStyle = '#05090c';
   ctx.beginPath();
@@ -238,8 +281,61 @@ export function drawSoldier(ctx, x, y, t, o = {}) {
   ctx.lineTo(2, -23);
   ctx.closePath();
   ctx.fill();
-  // 冷光边
-  ctx.strokeStyle = 'rgba(145, 180, 194, 0.24)';
+
+  // 腰带：把大衣从“一块黑”里切出来
+  ctx.fillStyle = '#05080a';
+  ctx.fillRect(-8, -21, 16, 2);
+  ctx.fillStyle = 'rgba(168, 142, 92, 0.55)';
+  ctx.fillRect(0, -21, 2, 2);
+  // 前襟铜扣
+  ctx.fillStyle = 'rgba(180, 155, 100, 0.38)';
+  ctx.fillRect(-1, -26, 1, 1);
+  ctx.fillRect(-1, -23, 1, 1);
+
+  // 弹药袋 / 勤务兵的挎包
+  if (rifleman) {
+    ctx.fillStyle = '#080d10';
+    ctx.fillRect(-7, -19, 4, 4);
+    ctx.fillRect(2, -19, 4, 4);
+    ctx.fillStyle = 'rgba(150, 178, 186, 0.16)';
+    ctx.fillRect(-7, -19, 4, 1);
+    ctx.fillRect(2, -19, 4, 1);
+    // 后腰水壶：装备别只剩两团黑块
+    ctx.fillStyle = '#0b1114';
+    ctx.fillRect(-11, -18, 4, 5);
+    ctx.fillStyle = 'rgba(120, 145, 150, 0.20)';
+    ctx.fillRect(-10, -18, 2, 1);
+    ctx.fillStyle = '#2a1c12';
+    ctx.fillRect(-9, -19, 2, 1);
+    ctx.strokeStyle = 'rgba(90, 70, 48, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-9, -19);
+    ctx.lineTo(-8, -21);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#0a0f12';
+    ctx.fillRect(-8, -19, 5, 5);
+    ctx.fillStyle = 'rgba(200, 210, 205, 0.22)';
+    ctx.fillRect(-8, -19, 5, 1);
+    // 勤务兵的急救包：白底红十字
+    ctx.fillStyle = 'rgba(190, 70, 60, 0.78)';
+    ctx.fillRect(-6, -17, 1, 3);
+    ctx.fillRect(-7, -16, 3, 1);
+  }
+
+  // 肩带
+  ctx.strokeStyle = 'rgba(130, 155, 165, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-4, -29);
+  ctx.lineTo(-6, -21);
+  ctx.moveTo(4, -29);
+  ctx.lineTo(5, -21);
+  ctx.stroke();
+
+  // 冷光边：雪地反光把左肩和下摆提出来
+  ctx.strokeStyle = 'rgba(150, 185, 200, 0.30)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(-7, -29);
@@ -248,22 +344,51 @@ export function drawSoldier(ctx, x, y, t, o = {}) {
   ctx.lineTo(3, -11);
   ctx.stroke();
 
-  // 步枪：斜扛在肩上
-  if (o.rifle !== false) {
-    ctx.strokeStyle = '#151c21';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(10, -30);
-    ctx.lineTo(-8, -20);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(160, 184, 190, 0.18)';
+  // 步枪：斜挎在肩上，枪托在下，枪口在上
+  if (showRifle) {
+    // 背带
+    ctx.strokeStyle = 'rgba(92, 74, 54, 0.55)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(9, -30);
-    ctx.lineTo(-7, -20.5);
+    ctx.moveTo(6, -29);
+    ctx.lineTo(-8, -16);
     ctx.stroke();
-    ctx.fillStyle = '#211710';
-    ctx.fillRect(7, -31, 4, 3);
+    // 枪身
+    ctx.strokeStyle = '#202a30';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(10, -34);
+    ctx.lineTo(-9, -17);
+    ctx.stroke();
+    // 枪管高光
+    ctx.strokeStyle = 'rgba(160, 184, 190, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(9.5, -33.5);
+    ctx.lineTo(-8, -16.8);
+    ctx.stroke();
+    // 枪托和机匣
+    ctx.fillStyle = '#2a1c12';
+    ctx.beginPath();
+    ctx.moveTo(-10, -17);
+    ctx.lineTo(-7, -18);
+    ctx.lineTo(-6, -15);
+    ctx.lineTo(-9, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#10171b';
+    ctx.fillRect(0, -25, 2, 2);
+    ctx.fillStyle = 'rgba(170, 195, 200, 0.22)';
+    ctx.fillRect(9.5, -35, 2, 1);
+    // 枪机、表尺、准星：近景能看出这是一支有零件的枪
+    ctx.fillStyle = '#3a464c';
+    ctx.fillRect(1, -26, 2, 1);
+    ctx.fillStyle = '#161e22';
+    ctx.fillRect(7.8, -33.4, 1, 2);
+    ctx.fillStyle = 'rgba(190, 210, 210, 0.35)';
+    ctx.fillRect(9.2, -35.4, 1, 1);
+    ctx.fillStyle = 'rgba(120, 140, 145, 0.20)';
+    ctx.fillRect(-6.5, -18.5, 3, 1);
   }
 
   // 摆臂
@@ -275,25 +400,108 @@ export function drawSoldier(ctx, x, y, t, o = {}) {
   ctx.lineTo(6 + armSwing, -21);
   ctx.lineTo(5 + armSwing, -16);
   ctx.stroke();
+  // 手
+  ctx.fillStyle = '#0a0d0f';
+  ctx.fillRect(4 + armSwing, -17, 2, 2);
 
-  // 头/钢盔
+  // 袖标：守军是暗红，勤务兵是灰白；远处也能靠这一块颜色认人
+  if (showArmband) {
+    const bandX = 4.3 + armSwing * 0.35;
+    const band = rifleman ? 'rgba(150, 62, 52, 0.95)' : 'rgba(205, 214, 208, 0.82)';
+    // 臂章 + 浅色上沿
+    ctx.fillStyle = band;
+    ctx.fillRect(bandX, -24.4, 3.4, 2.6);
+    ctx.fillStyle = rifleman ? 'rgba(230, 220, 205, 0.55)' : 'rgba(245, 248, 242, 0.65)';
+    ctx.fillRect(bandX, -24.4, 3.4, 0.8);
+    // 上臂的小单位识别块
+    ctx.fillStyle = rifleman ? 'rgba(176, 148, 92, 0.50)' : 'rgba(200, 210, 205, 0.40)';
+    ctx.fillRect(bandX - 0.8, -27.5, 2.2, 2);
+    ctx.fillStyle = 'rgba(230, 220, 190, 0.35)';
+    ctx.fillRect(bandX - 0.3, -27.1, 1, 1);
+    // 友军识别飘带：从臂章下沿垂下来，随步态轻摆
+    const flutter = Math.sin(phase * 1.8) * 0.7;
+    ctx.strokeStyle = rifleman ? 'rgba(220, 224, 214, 0.62)' : 'rgba(240, 244, 238, 0.68)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bandX + 2.4, -22.2);
+    ctx.quadraticCurveTo(bandX + 3.2 + flutter, -20.4, bandX + 2.6 + flutter * 0.5, -18.6);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(150, 62, 52, 0.75)';
+    ctx.fillRect(bandX + 2.4 + flutter * 0.5, -18.6, 1, 1);
+  }
+
+  // 领口和毛领：和序幕里两张近景的脸接上
+  ctx.fillStyle = '#111a20';
+  ctx.fillRect(-4, -30, 8, 2);
+  ctx.fillStyle = 'rgba(132, 152, 158, 0.24)';
+  ctx.fillRect(-3, -30, 6, 1);
+
+  // 脖子
+  ctx.fillStyle = '#070c10';
+  ctx.fillRect(-1, -34, 3, 4);
+
+  // 头：半径缩到 3.8，和 45px 的身高配成约 6 头身
   ctx.fillStyle = '#070c10';
   ctx.beginPath();
-  ctx.arc(1, -35, 4.5, 0, Math.PI * 2);
+  ctx.arc(1, -35, 3.8, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#0d1418';
-  ctx.beginPath();
-  ctx.arc(1, -36, 4.6, Math.PI, Math.PI * 2);
-  ctx.fill();
-  ctx.fillRect(-4, -36, 10, 1);
-  ctx.fillStyle = 'rgba(150, 180, 190, 0.18)';
-  ctx.fillRect(-2, -37, 5, 1);
+  // 颧骨上的冷光和鼻尖：小比例下也能看出脸朝哪边
+  ctx.fillStyle = 'rgba(190, 175, 155, 0.16)';
+  ctx.fillRect(2, -35, 1, 2);
+  ctx.fillStyle = 'rgba(190, 175, 155, 0.22)';
+  ctx.fillRect(4.1, -35, 1, 1.6);
+
+  if (rifleman) {
+    // 钢盔：盔顶、盔沿、前檐、罩布
+    ctx.fillStyle = '#0d1418';
+    ctx.beginPath();
+    ctx.arc(1, -36, 4.4, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(-4.5, -36, 10.8, 1.4);
+    ctx.fillRect(4, -36.8, 2.4, 0.8);
+    ctx.fillStyle = 'rgba(96, 116, 122, 0.30)';
+    ctx.fillRect(-3, -38, 6, 1);
+    ctx.fillStyle = 'rgba(220, 232, 232, 0.22)';
+    ctx.fillRect(-2, -39, 3, 1);
+    // 盔带：从盔沿拉到下颌
+    ctx.strokeStyle = 'rgba(24, 33, 37, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(4.2, -35.8);
+    ctx.lineTo(3.2, -32.2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(160, 180, 180, 0.20)';
+    ctx.fillRect(3.8, -34.6, 1, 1);
+  } else {
+    // 军帽：帽墙、帽檐，比钢盔低、软
+    ctx.fillStyle = '#0c1419';
+    ctx.beginPath();
+    ctx.arc(1, -37, 4.0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(-4, -37, 9, 1.4);
+    ctx.fillStyle = 'rgba(120, 140, 145, 0.22)';
+    ctx.fillRect(-3, -39, 5, 1);
+  }
+
+  // 勤务兵：浅色罩衫 + 夹着登记板，没有枪，手里得有活
+  if (!rifleman) {
+    ctx.fillStyle = 'rgba(205, 214, 208, 0.15)';
+    ctx.fillRect(-1.5, -28, 3.5, 14);
+    ctx.fillStyle = '#1a1612';
+    ctx.fillRect(6 + armSwing, -18, 4.5, 5.5);
+    ctx.fillStyle = 'rgba(214, 206, 188, 0.58)';
+    ctx.fillRect(7 + armSwing, -18, 3.5, 4.5);
+    ctx.fillStyle = 'rgba(60, 50, 40, 0.5)';
+    ctx.fillRect(7 + armSwing, -17, 2.5, 0.8);
+  }
 
   // 提灯：给夜间巡逻一个暖色焦点
   if (o.lantern) {
     const glowPulse = 0.72 + Math.sin(t * 4.2 + phase) * 0.12;
     const lx = 8 + armSwing;
     const ly = -15;
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.9)';
+    ctx.fillRect(lx - 1, ly - 1, 1, 4);
     ctx.fillStyle = `rgba(255, 176, 82, ${0.82 * glowPulse})`;
     ctx.fillRect(lx, ly, 2, 2);
     const g = ctx.createRadialGradient(lx + 1, ly + 1, 0, lx + 1, ly + 1, 22);
@@ -311,6 +519,9 @@ export function drawSoldier(ctx, x, y, t, o = {}) {
     ctx.ellipse(6, -34, 3 + breathP * 4, 1.6 + breathP * 1.6, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  // 结束上半身的整体抬高
+  ctx.restore();
 
   ctx.restore();
 }
@@ -663,56 +874,3 @@ export function drawCigarette(ctx, t, x, y, alpha = 1) {
   ctx.restore();
 }
 
-/**
- * 沙盘上的推进箭头：虚线在走，箭头在压近。
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} t
- */
-export function drawMapMoves(ctx, t) {
-  const red = '184, 54, 42';
-  const blue = '70, 116, 150';
-  const arrows = [
-    { x1: 272, y1: 66, x2: 268, y2: 104, c: red },
-    { x1: 424, y1: 148, x2: 364, y2: 148, c: red },
-    { x1: 246, y1: 226, x2: 246, y2: 198, c: red },
-    { x1: 246, y1: 252, x2: 246, y2: 218, c: blue },
-  ];
-  for (let i = 0; i < arrows.length; i += 1) {
-    const a = arrows[i];
-    const isBlue = a.c === blue;
-    const phase = (t * 0.22 + i * 0.17) % 1;
-    const x2 = a.x1 + (a.x2 - a.x1) * (isBlue ? clamp(phase * 1.4, 0, 1) : 1);
-    const y2 = a.y1 + (a.y2 - a.y1) * (isBlue ? clamp(phase * 1.4, 0, 1) : 1);
-    ctx.save();
-    ctx.globalAlpha *= isBlue ? 0.55 + Math.sin(t * 3.2) * 0.12 : 0.62;
-    ctx.strokeStyle = `rgba(${a.c}, 0.9)`;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([5, 4]);
-    ctx.lineDashOffset = -t * (isBlue ? 9 : 14);
-    ctx.beginPath();
-    ctx.moveTo(a.x1, a.y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    // 箭头
-    const ang = Math.atan2(y2 - a.y1, x2 - a.x1);
-    ctx.fillStyle = `rgba(${a.c}, 0.95)`;
-    ctx.beginPath();
-    ctx.moveTo(x2, y2);
-    ctx.lineTo(x2 - Math.cos(ang - 0.5) * 7, y2 - Math.sin(ang - 0.5) * 7);
-    ctx.lineTo(x2 - Math.cos(ang + 0.5) * 7, y2 - Math.sin(ang + 0.5) * 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // 被围的城：三道脉冲圈，像呼吸
-  for (let k = 0; k < 3; k += 1) {
-    const p = (t * 0.16 + k / 3) % 1;
-    ctx.strokeStyle = `rgba(178, 52, 40, ${(1 - p) * 0.16})`;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(246, 138, 56 + p * 34, 38 + p * 24, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-}

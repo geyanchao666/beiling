@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>北岭 · 情报夹样片</title>
+  <style>
+    html, body { margin: 0; background: #000; overflow: hidden; }
+    #stage { display: block; width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<pre id="errors" style="display:none"></pre>
+<script type="module">
+import { CanvasSurface } from '../src/platform/CanvasSurface.js';
+import { PixelScreen } from '../src/render/PixelScreen.js';
+import { Renderer2D } from '../src/render/Renderer2D.js';
+import { loadBitmapFonts, installBitmapText } from '../src/ui/BitmapText.js';
+import { loadConsequenceImages } from '../src/art/CinematicArt.js';
+import { drawOffice } from '../src/art/OfficeArt.js';
+import { IntelFolder } from '../src/ui/IntelFolder.js';
+import { INTEL_BY_DAY } from '../src/data/intel.js';
+
+window.__errors = [];
+window.addEventListener('error', (event) => window.__errors.push(String(event.error || event.message)));
+window.addEventListener('unhandledrejection', (event) => window.__errors.push(String(event.reason)));
+const errorEl = document.getElementById('errors');
+setInterval(() => { errorEl.textContent = JSON.stringify(window.__errors); }, 250);
+
+const canvas = document.getElementById('stage');
+const surface = new CanvasSurface(canvas, { maxDpr: 1 });
+const pixel = new PixelScreen(480, 270);
+const renderer = new Renderer2D(pixel);
+const fonts = await loadBitmapFonts();
+window.__bitmapText = installBitmapText(pixel.ctx, fonts);
+const images = await loadConsequenceImages('../');
+
+const params = new URLSearchParams(location.search);
+const startPage = Math.max(0, Math.min(3, Number(params.get('page') || 0)));
+const data = INTEL_BY_DAY[2];
+const echoLines = data.echoes[0].lines.hope;
+const intel = new IntelFolder();
+intel.open({ day: 2, data, images, echoLines, startPage, onDone: () => { window.__intelDone = true; } });
+// 样片页直接给最终版式；游戏内会走 0.42s 的开合动画。
+intel.openT = 1;
+intel.pageT = 1;
+window.__intelDemo = { snapshot: () => intel.snapshot(), intel };
+
+window.addEventListener('keydown', (event) => {
+  if (event.code === 'Escape') intel.close();
+  else if (event.code === 'Space' || event.code === 'Enter' || event.code === 'ArrowRight') intel.advance();
+});
+canvas.addEventListener('pointerdown', (event) => {
+  const p = pixel.clientToLogical(event.clientX, event.clientY);
+  intel.click(p.x, p.y);
+});
+canvas.addEventListener('pointermove', (event) => {
+  const p = pixel.clientToLogical(event.clientX, event.clientY);
+  intel.setHover(p.x, p.y);
+});
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  intel.update(dt);
+  renderer.clear('#05070a');
+  drawOffice(pixel.ctx, now / 1000, { lampOn: true });
+  intel.render(pixel.ctx);
+  pixel.present(surface);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

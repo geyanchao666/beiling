@@ -13,11 +13,107 @@ export const CINEMATIC_IMAGES = {
   street: 'assets/cinematic/pixel/street.png',
   railBomb: 'assets/cinematic/pixel/rail-bomb.png',
   trench: 'assets/cinematic/pixel/trench.png',
+  trenchBattle: 'assets/cinematic/pixel/trench-battle.png',
+  gunsNight: 'assets/cinematic/pixel/guns-night.png',
   office: 'assets/cinematic/pixel/office.png',
   press: 'assets/cinematic/pixel/press.png',
   ration: 'assets/cinematic/pixel/ration.png',
   hospital: 'assets/cinematic/pixel/hospital.png',
 };
+
+/**
+ * 每个选择对应的后果静帧。缺图不阻塞：ConsequenceShot 会用程序化雪夜兜底。
+ * 图由 tools/gen-consequences.ps1 生成、tools/pixelate-consequences.py 压成像素画。
+ */
+export const CONSEQUENCE_IMAGES = {
+  'opening-hope': 'assets/cinematic/pixel/opening-hope.png',
+  'opening-partial': 'assets/cinematic/pixel/opening-partial.png',
+  'opening-silent': 'assets/cinematic/pixel/opening-silent.png',
+  'ration-truth': 'assets/cinematic/pixel/ration-truth.png',
+  'ration-adjust': 'assets/cinematic/pixel/ration-adjust.png',
+  'ration-old': 'assets/cinematic/pixel/ration-old.png',
+  'coal-hospital': 'assets/cinematic/pixel/coal-hospital.png',
+  'coal-garrison': 'assets/cinematic/pixel/coal-garrison.png',
+  'coal-workers': 'assets/cinematic/pixel/coal-workers.png',
+  'coal-split': 'assets/cinematic/pixel/coal-split.png',
+  'defense-south': 'assets/cinematic/pixel/defense-south.png',
+  'defense-hold': 'assets/cinematic/pixel/defense-hold.png',
+  'defense-counter-win': 'assets/cinematic/pixel/defense-counter-win.png',
+  'defense-counter-lose': 'assets/cinematic/pixel/defense-counter-lose.png',
+  // 第 4 天：新 crowd-leaflet + 现有 street/ration/press 复用，五个结果都有图。
+  'crowd-leaflet': 'assets/cinematic/pixel/crowd-leaflet.png',
+  'day4-suppress': 'assets/cinematic/pixel/street.png',
+  'day4-requisition': 'assets/cinematic/pixel/ration.png',
+  'day4-publish-debunk': 'assets/cinematic/pixel/press.png',
+  'day4-publish-original': 'assets/cinematic/pixel/press.png',
+  'day4-publish-investigate': 'assets/cinematic/pixel/crowd-leaflet.png',
+  // 第 5 天：印刷间与医院走廊复用现有图。
+  press: 'assets/cinematic/pixel/press.png',
+  hospital: 'assets/cinematic/pixel/hospital.png',
+  // 第 6–8 天：13 张新图（3 关键 + 10 主选择）。
+  'white-flag': 'assets/cinematic/pixel/white-flag.png',
+  'day6-relief': 'assets/cinematic/pixel/day6-relief.png',
+  'day6-negotiate': 'assets/cinematic/pixel/day6-negotiate.png',
+  'day6-han': 'assets/cinematic/pixel/day6-han.png',
+  'day6-both': 'assets/cinematic/pixel/day6-both.png',
+  'two-headlines': 'assets/cinematic/pixel/two-headlines.png',
+  'day7-truth': 'assets/cinematic/pixel/day7-truth.png',
+  'day7-iron': 'assets/cinematic/pixel/day7-iron.png',
+  'day7-fold': 'assets/cinematic/pixel/day7-fold.png',
+  'safe-conditions': 'assets/cinematic/pixel/safe-conditions.png',
+  'day8-negotiate': 'assets/cinematic/pixel/day8-negotiate.png',
+  'day8-refuse': 'assets/cinematic/pixel/day8-refuse.png',
+  'day8-pressure': 'assets/cinematic/pixel/day8-pressure.png',
+  // 第三幕第 9–14 天：14 张关键图。
+  'day9-public': 'assets/cinematic/pixel/day9-public.png',
+  'day9-deny': 'assets/cinematic/pixel/day9-deny.png',
+  'day9-sacrifice': 'assets/cinematic/pixel/day9-sacrifice.png',
+  'day10-medicine': 'assets/cinematic/pixel/day10-medicine.png',
+  'day10-ceasefire': 'assets/cinematic/pixel/day10-ceasefire.png',
+  'day10-evacuate': 'assets/cinematic/pixel/day10-evacuate.png',
+  'day11-hold': 'assets/cinematic/pixel/day11-hold.png',
+  'day11-autonomy': 'assets/cinematic/pixel/day11-autonomy.png',
+  'day11-evac': 'assets/cinematic/pixel/day11-evac.png',
+  'day11-truth': 'assets/cinematic/pixel/day11-truth.png',
+  'day12-tunnel': 'assets/cinematic/pixel/day12-tunnel.png',
+  'day12-broadcast': 'assets/cinematic/pixel/day12-broadcast.png',
+  'day13-lastnight': 'assets/cinematic/pixel/day13-lastnight.png',
+  'day14-dawn': 'assets/cinematic/pixel/day14-dawn.png',
+  // 主页与七个结局：8 张大图，缺图时各自有程序化兜底。
+  'title-bg': 'assets/cinematic/pixel/title-bg.png',
+  'ending-mutiny': 'assets/cinematic/pixel/ending-mutiny.png',
+  'ending-truth': 'assets/cinematic/pixel/ending-truth.png',
+  'ending-autonomy': 'assets/cinematic/pixel/ending-autonomy.png',
+  'ending-evac': 'assets/cinematic/pixel/ending-evac.png',
+  'ending-hold': 'assets/cinematic/pixel/ending-hold.png',
+  'ending-east': 'assets/cinematic/pixel/ending-east.png',
+  'ending-silence': 'assets/cinematic/pixel/ending-silence.png',
+};
+
+/**
+ * 逐张加载后果图；单张缺失/损坏只跳过那一张。
+ * @param {string} [base] 资源前缀；工具页在子目录里预览时用 '../' 回到项目根。
+ * @returns {Promise<Record<string, HTMLImageElement>>}
+ */
+export async function loadConsequenceImages(base = '') {
+  const entries = Object.entries(CONSEQUENCE_IMAGES);
+  const results = await Promise.allSettled(entries.map(async ([key, src]) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = base + src;
+    await img.decode();
+    return [key, img];
+  }));
+  /** @type {Record<string, HTMLImageElement>} */
+  const out = {};
+  for (const result of results) {
+    if (result.status === 'fulfilled') {
+      const [key, img] = result.value;
+      out[key] = img;
+    }
+  }
+  return out;
+}
 
 /**
  * 预加载所有过场底图。任何一张失败都返回失败，让调用方回退到旧过场。

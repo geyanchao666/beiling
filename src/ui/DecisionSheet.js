@@ -3,11 +3,14 @@
 const FONT_12 = '12px "Fusion Pixel 12px Monospaced SC", monospace';
 
 const X = 28;
-const Y = 110;
 const W = 424;
-const H = 156;
-const ROW_TOP = [162, 190, 218];
-const ROW_H = 28;
+
+/** 3 行保持第一幕原位；4/5 行向上长，底边仍留 4px。 */
+const LAYOUTS = {
+  3: { y: 110, h: 156, rowTop: [162, 190, 218], rowH: 28, footer: 247 },
+  4: { y: 82, h: 184, rowTop: [130, 160, 190, 220], rowH: 28, footer: 252 },
+  5: { y: 56, h: 210, rowTop: [108, 136, 164, 192, 220], rowH: 24, footer: 252 },
+};
 
 /**
  * 桌面上的配给令/调拨单。三行选项，点行或按 1/2/3。
@@ -24,6 +27,7 @@ export class DecisionSheet {
     this.hover = -1;
     this.index = 0;
     this.blink = 0;
+    this.layout = LAYOUTS[3];
     /** @type {((option: { id: string, label: string, sub?: string }) => void) | null} */
     this.onPick = null;
   }
@@ -42,6 +46,7 @@ export class DecisionSheet {
     this.day = opts.day;
     this.prompt = opts.prompt;
     this.options = opts.options;
+    this.layout = LAYOUTS[this.options.length] ?? LAYOUTS[3];
     this.onPick = opts.onPick;
     this.visible = true;
     this.hover = -1;
@@ -73,7 +78,8 @@ export class DecisionSheet {
     if (!this.visible) return -1;
     if (x < X || x > X + W) return -1;
     for (let i = 0; i < this.options.length; i += 1) {
-      if (y >= ROW_TOP[i] && y < ROW_TOP[i] + ROW_H) return i;
+      const top = this.layout.rowTop[i];
+      if (y >= top && y < top + this.layout.rowH) return i;
     }
     return -1;
   }
@@ -114,6 +120,7 @@ export class DecisionSheet {
   /** @param {CanvasRenderingContext2D} ctx */
   render(ctx) {
     if (!this.visible) return;
+    const { y: Y, h: H, rowTop, rowH, footer } = this.layout;
 
     // 纸的阴影
     ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -147,14 +154,14 @@ export class DecisionSheet {
 
     for (let i = 0; i < this.options.length; i += 1) {
       const opt = this.options[i];
-      const top = ROW_TOP[i];
+      const top = rowTop[i];
       const active = i === this.hover || i === this.index;
 
       if (active) {
         ctx.fillStyle = 'rgba(143, 47, 39, 0.10)';
-        ctx.fillRect(X + 6, top, W - 12, ROW_H);
+        ctx.fillRect(X + 6, top, W - 12, rowH);
         ctx.fillStyle = '#8f2f27';
-        ctx.fillRect(X + 6, top, 2, ROW_H);
+        ctx.fillRect(X + 6, top, 2, rowH);
       }
 
       ctx.textAlign = 'left';
@@ -165,13 +172,14 @@ export class DecisionSheet {
 
       if (opt.sub) {
         ctx.fillStyle = '#4a4030';
-        ctx.fillText(opt.sub, X + 28, top + 14);
+        ctx.fillText(opt.sub, X + 28, top + (rowH >= 28 ? 14 : 13));
       }
     }
 
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(74, 64, 48, 0.55)';
-    ctx.fillText('1 / 2 / 3 或点击', X + W / 2, Y + 137);
+    const keys = this.options.map((_, i) => String(i + 1)).join(' / ');
+    ctx.fillText(this.options.length ? `${keys} 或点击` : '', X + W / 2, footer);
     ctx.textAlign = 'left';
   }
 }

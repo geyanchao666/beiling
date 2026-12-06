@@ -236,7 +236,7 @@ export class IntroScene extends Scene {
       ctx.fillRect(128, 164, 224, 1);
 
       spaced(ctx, '北岭', 240, 70, 24, 8, '#e8dfc8');
-      text(ctx, 'D-30 · 05:40 · 距解冻 30 天', 240, 104, '#c9a05a', FONT_12, 'center');
+      text(ctx, '第 1 天 · 05:40 · 围城第 17 天 · 距解冻 14 天', 240, 104, '#c9a05a', FONT_12, 'center');
 
       ctx.fillStyle = 'rgba(223, 162, 60, 0.30)';
       ctx.fillRect(164, 122, 152, 1);

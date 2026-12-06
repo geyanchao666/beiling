@@ -2,8 +2,9 @@
 
 /**
  * 第四段：主席桌面的情况通报。
- * 只给玩家看主席此刻真正掌握的数字：粮、煤、弹药、兵、人口，
- * 以及北线与援军的状况。不是旁白，是桌面上的纸。
+ * 这是城防委员会对外上报的报表口径：粮 20 / 煤 25 / 弹 15，
+ * 与真实库存（10/14/12）的落差，由紧接着的电话拆穿。
+ * 不是旁白，是桌面上的纸。
  */
 
 const FONT_12 = '12px "Fusion Pixel 12px Monospaced SC", monospace';
@@ -131,7 +132,7 @@ export function drawBriefShot(ctx, t) {
   // 抬头
   text(ctx, '北岭城防委员会', x + 22, y + 14, INK, FONT_12, 'left');
   text(ctx, '情况通报', x + 22, y + 32, INK_SOFT, FONT_12, 'left');
-  text(ctx, 'D-30 05:10', x + w - 22, y + 16, INK_SOFT, FONT_12, 'right');
+  text(ctx, '第 1 天 05:10', x + w - 22, y + 16, INK_SOFT, FONT_12, 'right');
   text(ctx, '绝密', x + w - 22, y + 32, 'rgba(143, 47, 39, 0.9)', FONT_12, 'right');
   line(ctx, x + 20, y + 52, x + w - 20, y + 52, RED, 2);
   line(ctx, x + 20, y + 57, x + w - 20, y + 57, 'rgba(80, 64, 44, 0.38)', 1);
@@ -144,7 +145,7 @@ export function drawBriefShot(ctx, t) {
   text(ctx, '南门', x + 208, y + 66, INK, FONT_12, 'left');
   text(ctx, '敌距 6 公里', x + 250, y + 66, RED, FONT_12, 'left');
   text(ctx, '围城', x + 208, y + 86, INK, FONT_12, 'left');
-  text(ctx, '第 2 日', x + 250, y + 86, INK, FONT_12, 'left');
+  text(ctx, '第 17 日', x + 250, y + 86, INK, FONT_12, 'left');
 
   // 资源：三列大字，像被人用铅笔反复点过
   const rowY = y + 106;

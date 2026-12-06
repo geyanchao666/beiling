@@ -1,11 +1,17 @@
 // @ts-check
 
+/** 真实录音循环。加载失败时只保留合成音效。 */
+const SAMPLE_URLS = {
+  fire: 'assets/audio/fire.ogg',
+  music: 'assets/audio/bgm.ogg',
+};
+
 /**
- * 零素材环境音：脚步、阀门、水流、楼梯、开门、枪声、军车。
+ * 环境音：脚步、阀门、水流、楼梯、开门、枪声、军车。
  *
  * 复用 TextBlip 的 AudioContext 和 master，不另开音频上下文；
- * 所有声音都是合成的，因此没有加载失败的问题。
- * 浏览器没解锁音频时静默降级。
+ * 短音效仍是合成的，风/火用 assets/audio 里的真实录音循环。
+ * 浏览器没解锁音频或素材加载失败时静默降级。
  */
 export class Sfx {
   /** @param {import('./TextBlip.js').TextBlip} audio */
@@ -13,7 +19,97 @@ export class Sfx {
     this.audio = audio;
     /** @type {AudioBuffer | null} */
     this.noiseBuffer = null;
+    /** @type {Map<string, ArrayBuffer>} */
+    this.sampleRaw = new Map();
+    /** @type {Map<string, AudioBuffer>} */
+    this.sampleBuffers = new Map();
+    /** @type {Map<string, { src: AudioBufferSourceNode, gain: GainNode }>} */
+    this.sampleLoops = new Map();
+    /** 正在解码/启动的循环，防止每帧重复触发。 */
+    this.pendingLoops = new Set();
+
+    // 页面打开就先下载，用户点下去时只需要解码，不占手势之后的等待。
+    if (typeof fetch === 'function') {
+      for (const [name, url] of Object.entries(SAMPLE_URLS)) {
+        fetch(url)
+          .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`${res.status} ${url}`))))
+          .then((buf) => this.sampleRaw.set(name, buf))
+          .catch(() => { /* 素材缺失时只保留合成音效 */ });
+      }
+    }
   }
+
+  /** @param {string} name @returns {Promise<AudioBuffer | null>} */
+  async #sample(name) {
+    const cached = this.sampleBuffers.get(name);
+    if (cached) return cached;
+    const ctx = this.#ctx();
+    if (!ctx) return null;
+    const raw = this.sampleRaw.get(name);
+    if (!raw) return null;
+    try {
+      const buffer = await ctx.decodeAudioData(raw.slice(0));
+      this.sampleBuffers.set(name, buffer);
+      return buffer;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 循环一段真实录音。已经开着就什么都不做。
+   * @param {string} name
+   * @param {number} volume
+   * @param {number} fade
+   */
+  async #startSampleLoop(name, volume, fade) {
+    if (this.sampleLoops.has(name) || this.pendingLoops.has(name)) return;
+    this.pendingLoops.add(name);
+    try {
+      const ctx = this.#ctx();
+      if (!ctx) return;
+      const buffer = await this.#sample(name);
+      if (!buffer || this.sampleLoops.has(name)) return;
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + fade);
+      src.connect(gain);
+      gain.connect(name === 'music' ? (this.audio.musicOut ?? this.#bus()) : this.#bus());
+      src.start(now);
+      this.sampleLoops.set(name, { src, gain });
+    } finally {
+      this.pendingLoops.delete(name);
+    }
+  }
+
+  /** @param {string} name @param {number} fade */
+  #stopSampleLoop(name, fade) {
+    const loop = this.sampleLoops.get(name);
+    if (!loop) return;
+    this.sampleLoops.delete(name);
+    const ctx = this.#ctx();
+    if (!ctx) {
+      try { loop.src.stop(); } catch { /* ignore */ }
+      return;
+    }
+    const now = ctx.currentTime;
+    loop.gain.gain.cancelScheduledValues(now);
+    loop.gain.gain.setValueAtTime(Math.max(0.0001, loop.gain.gain.value), now);
+    loop.gain.gain.exponentialRampToValueAtTime(0.0001, now + fade);
+    try { loop.src.stop(now + fade + 0.05); } catch { /* ignore */ }
+  }
+
+  /** 燃烧的车厢/火堆：只在看得到火的镜头开。 */
+  startFire() { return this.#startSampleLoop('fire', 0.45, 1.0); }
+  stopFire() { this.#stopSampleLoop('fire', 0.8); }
+
+  /** 背景音乐：解锁后一直循环，不随镜头停。每帧调用也安全。 */
+  startMusic() { return this.#startSampleLoop('music', 0.38, 2.5); }
+  stopMusic() { this.#stopSampleLoop('music', 1.2); }
 
   #ctx() {
     const audio = this.audio;
@@ -21,6 +117,9 @@ export class Sfx {
     if (audio.ctx.state !== 'running') return null;
     return audio.ctx;
   }
+
+  /** 合成音效统一走 sfx 总线；未解锁时退回 master。 */
+  #bus() { return this.audio.sfxOut ?? this.audio.master; }
 
   /** 1.2 秒的棕噪声，做脚步/水/枪声的底子。 */
   #noise(ctx) {
@@ -56,7 +155,7 @@ export class Sfx {
     this.#envelope(gain, t0, peak, 0.002, 0.03);
     src.connect(bp);
     bp.connect(gain);
-    gain.connect(this.audio.master);
+    gain.connect(this.#bus());
     src.start(t0);
     src.stop(t0 + 0.05);
   }
@@ -73,7 +172,7 @@ export class Sfx {
     const tg = ctx.createGain();
     this.#envelope(tg, t0, 0.16, 0.004, 0.26);
     thump.connect(tg);
-    tg.connect(this.audio.master);
+    tg.connect(this.#bus());
     thump.start(t0);
     thump.stop(t0 + 0.3);
     this.#click(ctx, t0 + 0.01, 0.02, 900);
@@ -88,7 +187,7 @@ export class Sfx {
     this.#envelope(sg, t0 + 0.05, 0.018, 0.01, 0.18);
     scratch.connect(bp);
     bp.connect(sg);
-    sg.connect(this.audio.master);
+    sg.connect(this.#bus());
     scratch.start(t0 + 0.05);
     scratch.stop(t0 + 0.28);
   }
@@ -109,7 +208,7 @@ export class Sfx {
     this.#envelope(g, t0, 0.028, 0.008, 0.2);
     src.connect(bp);
     bp.connect(g);
-    g.connect(this.audio.master);
+    g.connect(this.#bus());
     src.start(t0);
     src.stop(t0 + 0.24);
   }
@@ -126,7 +225,7 @@ export class Sfx {
       const g = ctx.createGain();
       this.#envelope(g, t0, gainV, 0.006, dur);
       osc.connect(g);
-      g.connect(this.audio.master);
+      g.connect(this.#bus());
       osc.start(t0);
       osc.stop(t0 + dur + 0.05);
     }
@@ -147,7 +246,7 @@ export class Sfx {
     g.gain.linearRampToValueAtTime(0.014, ctx.currentTime + 1.2);
     src.connect(lp);
     lp.connect(g);
-    g.connect(this.audio.master);
+    g.connect(this.#bus());
     src.start();
     this.ambient = { src, g };
   }
@@ -207,7 +306,7 @@ export class Sfx {
         const g = ctx.createGain();
         this.#envelope(g, start, 0.018, 0.004, 0.13);
         osc.connect(g);
-        g.connect(this.audio.master);
+        g.connect(this.#bus());
         osc.start(start);
         osc.stop(start + 0.15);
         lfo.start(start);
@@ -228,7 +327,7 @@ export class Sfx {
     const bg = ctx.createGain();
     this.#envelope(bg, t0, 0.09, 0.008, 1.0);
     boom.connect(bg);
-    bg.connect(this.audio.master);
+    bg.connect(this.#bus());
     boom.start(t0);
     boom.stop(t0 + 1.05);
 
@@ -242,7 +341,7 @@ export class Sfx {
     this.#envelope(rg, t0, 0.022, 0.02, 0.9);
     rumble.connect(lp);
     lp.connect(rg);
-    rg.connect(this.audio.master);
+    rg.connect(this.#bus());
     rumble.start(t0);
     rumble.stop(t0 + 1.0);
   }
@@ -269,7 +368,7 @@ export class Sfx {
     this.#envelope(gain, t0, 0.026, 0.004, 0.055);
     src.connect(bp);
     bp.connect(gain);
-    gain.connect(this.audio.master);
+    gain.connect(this.#bus());
     src.start(t0);
     src.stop(t0 + 0.08);
 
@@ -279,7 +378,7 @@ export class Sfx {
     const tg = ctx.createGain();
     this.#envelope(tg, t0, 0.016, 0.003, 0.05);
     thump.connect(tg);
-    tg.connect(this.audio.master);
+    tg.connect(this.#bus());
     thump.start(t0);
     thump.stop(t0 + 0.07);
   }
@@ -301,7 +400,7 @@ export class Sfx {
     this.#envelope(gain, t0, 0.022, 0.02, 0.3);
     osc.connect(bp);
     bp.connect(gain);
-    gain.connect(this.audio.master);
+    gain.connect(this.#bus());
     osc.start(t0);
     osc.stop(t0 + 0.35);
     for (let i = 0; i < 5; i += 1) {
@@ -331,7 +430,7 @@ export class Sfx {
     src.connect(hp);
     hp.connect(lp);
     lp.connect(gain);
-    gain.connect(this.audio.master);
+    gain.connect(this.#bus());
     src.start(t0);
     src.stop(t0 + duration + 0.05);
   }
@@ -352,7 +451,7 @@ export class Sfx {
     this.#envelope(gain, t0, 0.02, 0.01, 0.34);
     osc.connect(lp);
     lp.connect(gain);
-    gain.connect(this.audio.master);
+    gain.connect(this.#bus());
     osc.start(t0);
     osc.stop(t0 + 0.4);
 
@@ -363,7 +462,7 @@ export class Sfx {
     const tg = ctx.createGain();
     this.#envelope(tg, t0 + 0.36, 0.028, 0.004, 0.12);
     thump.connect(tg);
-    tg.connect(this.audio.master);
+    tg.connect(this.#bus());
     thump.start(t0 + 0.36);
     thump.stop(t0 + 0.5);
   }
@@ -382,7 +481,7 @@ export class Sfx {
     this.#envelope(cg, t0, 0.2, 0.002, 0.12);
     crack.connect(hp);
     hp.connect(cg);
-    cg.connect(this.audio.master);
+    cg.connect(this.#bus());
     crack.start(t0);
     crack.stop(t0 + 0.15);
 
@@ -393,7 +492,7 @@ export class Sfx {
     const bg = ctx.createGain();
     this.#envelope(bg, t0, 0.14, 0.004, 0.36);
     boom.connect(bg);
-    bg.connect(this.audio.master);
+    bg.connect(this.#bus());
     boom.start(t0);
     boom.stop(t0 + 0.42);
 
@@ -406,7 +505,7 @@ export class Sfx {
     this.#envelope(tg, t0 + 0.02, 0.04, 0.01, 0.5);
     tail.connect(lp);
     lp.connect(tg);
-    tg.connect(this.audio.master);
+    tg.connect(this.#bus());
     tail.start(t0 + 0.02);
     tail.stop(t0 + 0.6);
   }
@@ -431,7 +530,7 @@ export class Sfx {
     eg.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.2);
     engine.connect(lp);
     lp.connect(eg);
-    eg.connect(this.audio.master);
+    eg.connect(this.#bus());
     engine.start(t0);
     engine.stop(t0 + 2.25);
 
@@ -448,7 +547,7 @@ export class Sfx {
     rg.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.2);
     rumble.connect(rlp);
     rlp.connect(rg);
-    rg.connect(this.audio.master);
+    rg.connect(this.#bus());
     rumble.start(t0);
     rumble.stop(t0 + 2.25);
 

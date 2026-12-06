@@ -30,6 +30,14 @@ const C = {
 };
 
 /**
+ * 桌面交互物件的位置。OpeningScene 用同一组坐标做点击判定，
+ * 避免“看起来能点、实际点不到”，也避免点桌子别处就把电话接了。
+ */
+export const DESK_PHONE_BOX = { x: 98, y: 184, w: 66, h: 48 };
+export const DESK_CAP_BOX = { x: 170, y: 188, w: 72, h: 44 };
+export const DESK_FILE_BOX = { x: 252, y: 188, w: 96, h: 44 };
+
+/**
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} t
  * @param {{
@@ -40,6 +48,9 @@ const C = {
  *   crowd?: number,
  *   shake?: number,
  *   lampOn?: boolean,
+ *   deskItems?: boolean,
+ *   deskT?: number,
+ *   capLift?: number,
  * }} [s]
  */
 export function drawOffice(ctx, t, s = {}) {
@@ -769,9 +780,183 @@ function drawLamp(ctx, t, on) {
  * @param {{ ringing?: boolean, offHook?: boolean, chosen?: string | null, headline?: string }} s
  */
 function drawDeskObjects(ctx, t, s) {
-  // 桌面先清空：只留电话（开局交互必需）和台灯（光源）。
-  // 报纸、地图、档案、杯子、烟灰缸、笔、灰尘都暂时撤掉，等美术布置。
+  // 电话始终在桌上，但开局不响；帽子和文件袋是转场后的第一批焦点。
   drawPhone(ctx, t, s);
+  if (s.deskItems) {
+    if ((s.capLift ?? 0) < 1) drawOfficerCap(ctx, s.deskT ?? t, s.capLift ?? 0);
+    drawDocumentFolder(ctx, s.deskT ?? t);
+  }
+}
+
+/**
+ * 军官大檐帽：暗绿帽顶、黑帽檐、红帽墙、铜帽徽。
+ * 亮度用一条很慢的正弦呼吸，只在轮廓和帽徽上提一点点。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} t
+ * @param {number} lift 0=放在桌上，1=被拿走
+ */
+function drawOfficerCap(ctx, t, lift = 0) {
+  const cx = 206;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 1.55);
+  const p = Math.max(0, Math.min(1, lift));
+  const e = 1 - (1 - p) ** 3;
+  // 先抬起，再淡出；不要一点击就消失。
+  const fade = 1 - Math.max(0, Math.min(1, (p - 0.35) / 0.65));
+
+  // 背后的暖光，像被台灯扫到；拿起时一起收掉
+  if (fade > 0.01) {
+    const halo = ctx.createRadialGradient(cx, 205, 2, cx, 205, 46);
+    halo.addColorStop(0, `rgba(240, 185, 95, ${(0.10 + 0.08 * pulse) * fade})`);
+    halo.addColorStop(0.55, `rgba(220, 150, 70, ${(0.035 + 0.03 * pulse) * fade})`);
+    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - 46, 157, 92, 82);
+
+    // 影子留在桌上，随帽子离桌淡掉
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.50 * fade})`;
+    ctx.beginPath();
+    ctx.ellipse(cx, 224, 31, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (fade <= 0.01) return;
+
+  // 被拿起来：朝镜头方向抬一点、转一点，再淡出
+  ctx.save();
+  ctx.globalAlpha *= fade;
+  ctx.translate(0, 16 * e);
+  ctx.translate(cx, 212);
+  ctx.rotate(-0.05 * e);
+  ctx.scale(1 + 0.10 * e, 1 + 0.10 * e);
+  ctx.translate(-cx, -212);
+
+  // 高帽顶：比钢盔高，顶部略平，前后有坡度
+  ctx.fillStyle = '#2b322a';
+  ctx.beginPath();
+  ctx.moveTo(cx - 27, 211);
+  ctx.lineTo(cx - 26, 200);
+  ctx.quadraticCurveTo(cx - 23, 190, cx - 10, 189);
+  ctx.lineTo(cx + 10, 189);
+  ctx.quadraticCurveTo(cx + 23, 190, cx + 26, 200);
+  ctx.lineTo(cx + 27, 211);
+  ctx.closePath();
+  ctx.fill();
+
+  // 帽顶的左侧暗面、顶部高光、中央折痕
+  fill(ctx, 'rgba(8, 11, 8, 0.38)', cx - 27, 199, 8, 12);
+  fill(ctx, `rgba(150, 165, 135, ${0.18 + 0.10 * pulse})`, cx - 18, 189, 36, 1);
+  fill(ctx, 'rgba(196, 208, 178, 0.14)', cx - 8, 190, 16, 1);
+  fill(ctx, 'rgba(142, 156, 128, 0.12)', cx, 191, 1, 18);
+
+  // 帽墙：黑底、暗红一道、金饰带
+  fill(ctx, '#0b0d0a', cx - 27, 208, 55, 9);
+  fill(ctx, '#7d2a24', cx - 27, 211, 55, 2);
+  fill(ctx, 'rgba(178, 58, 46, 0.45)', cx - 27, 211, 55, 1);
+  fill(ctx, '#b08a4a', cx - 22, 208, 44, 1);
+  fill(ctx, '#c9a05a', cx - 22, 208, 1, 2);
+  fill(ctx, '#c9a05a', cx + 21, 208, 1, 2);
+
+  // 黑色帽檐：向前伸出的宽月牙，必须有明确轮廓
+  ctx.fillStyle = '#060708';
+  ctx.beginPath();
+  ctx.moveTo(cx - 31, 214);
+  ctx.quadraticCurveTo(cx - 12, 224, cx + 31, 213);
+  ctx.lineTo(cx + 27, 220);
+  ctx.quadraticCurveTo(cx - 2, 232, cx - 30, 220);
+  ctx.closePath();
+  ctx.fill();
+
+  // 帽檐上沿的冷光，随呼吸亮一点
+  ctx.strokeStyle = `rgba(130, 158, 166, ${0.14 + 0.12 * pulse})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - 28, 216);
+  ctx.quadraticCurveTo(cx - 10, 224, cx + 29, 214);
+  ctx.stroke();
+  // 帽檐下沿的暗边，把它和桌面分开
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.beginPath();
+  ctx.moveTo(cx - 29, 220);
+  ctx.quadraticCurveTo(cx - 2, 230, cx + 27, 220);
+  ctx.stroke();
+
+  // 帽徽：铜底红星，呼吸到高点时闪一下
+  fill(ctx, '#b08a4a', cx - 5, 198, 10, 8);
+  fill(ctx, '#e0c078', cx - 3, 199, 4, 4);
+  fill(ctx, '#7a2a24', cx - 1, 201, 2, 2);
+  if (pulse > 0.72) {
+    fill(ctx, 'rgba(255, 240, 190, 0.85)', cx, 200, 1, 1);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * 机密文件袋：牛皮纸袋 + 红绳 + “绝密”标签。
+ * 与帽子错开半个呼吸周期，两个物件此起彼伏。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} t
+ */
+function drawDocumentFolder(ctx, t) {
+  const x = 258;
+  const y = 195;
+  const w = 84;
+  const h = 28;
+  const cx = x + w / 2;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 1.55 + 2.2);
+
+  // 冷红/暖褐的微光
+  const halo = ctx.createRadialGradient(cx, 209, 2, cx, 209, 50);
+  halo.addColorStop(0, `rgba(205, 118, 70, ${0.08 + 0.06 * pulse})`);
+  halo.addColorStop(0.55, `rgba(180, 90, 52, ${0.03 + 0.02 * pulse})`);
+  halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(cx - 50, 159, 100, 80);
+
+  // 影子
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.50)';
+  ctx.beginPath();
+  ctx.ellipse(cx, 224, 40, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 里面探出来的纸
+  fill(ctx, '#c9bfa1', x + 5, y - 5, w - 14, 8);
+  fill(ctx, '#d8cfb4', x + 2, y - 3, w - 9, 7);
+  fill(ctx, 'rgba(58, 47, 34, 0.55)', x + 8, y - 1, w - 22, 1);
+
+  // 文件袋本体
+  fill(ctx, '#6b5438', x, y + 2, w, h);
+  fill(ctx, '#8a6f4a', x + 1, y, w - 2, h - 2);
+  fill(ctx, '#5a4630', x, y + 9, w, 1);
+  // 袋口翻盖
+  poly(ctx, [
+    { x: x + 1, y },
+    { x: x + w - 1, y },
+    { x: x + w - 5, y: y + 9 },
+    { x: x + 5, y: y + 9 },
+  ], '#9c8055');
+
+  // 红绳：从袋口斜着绕到圆扣
+  ctx.strokeStyle = '#8f2f27';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + 6, y + 4);
+  ctx.quadraticCurveTo(cx - 2, y + 13, x + w - 7, y + 4);
+  ctx.stroke();
+  ctx.fillStyle = '#8f2f27';
+  ctx.beginPath();
+  ctx.arc(cx + 3, y + 12, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c25a48';
+  ctx.fillRect(cx + 2, y + 11, 1, 1);
+
+  // 标签：只有“绝密”两个字，不再堆情报
+  fill(ctx, '#d8cfb4', cx - 24, y + 13, 48, 11);
+  fill(ctx, 'rgba(143, 47, 39, 0.75)', cx - 24, y + 13, 48, 1);
+  text(ctx, '绝密', cx, y + 15, '#8f2f27', FONT_8, 'center');
+
+  // 袋口高光
+  fill(ctx, `rgba(255, 222, 164, ${0.08 + 0.07 * pulse})`, x + 2, y, w - 4, 1);
 }
 
 /**

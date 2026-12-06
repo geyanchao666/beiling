@@ -168,7 +168,7 @@ export function drawNewspaperShot(ctx, t) {
 
   // 报头
   spaced(ctx, '北岭晨报', x + 52, y + 13, 12, 4, INK);
-  text(ctx, 'D-31 · 阴 · 北风', x + w - 14, y + 16, INK_SOFT, FONT_12, 'right');
+  text(ctx, '昨日 · 阴 · 北风', x + w - 14, y + 16, INK_SOFT, FONT_12, 'right');
   line(ctx, x + 14, y + 31, x + w - 14, y + 31, RED, 2);
   line(ctx, x + 14, y + 35, x + w - 14, y + 35, 'rgba(90, 75, 54, 0.55)', 1);
 
@@ -446,12 +446,18 @@ export function drawStreetShot(ctx, t) {
 }
 
 /**
- * 第三段：沙盘合围。北面援军被切断，红色标记从四周压向城市。
+ * 第三段：沙盘合围。地形、旗子、帐篷和工事直接讲态势：
+ * 北面援军被山口阻援堵住，南面只剩一条穿过沼泽的缝。
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} t
  */
 export function drawMapShot(ctx, t) {
-  drawSandTable(ctx, t, { day: 30, threat: { south: 6, north: null, east: null, west: null } });
+  drawSandTable(ctx, t, {
+    day: 30,
+    threat: { south: 6, north: null, east: null, west: null },
+    labels: false,
+    ruler: false,
+  });
 
   // 压暗四周，把注意力放到棋盘上
   const g = ctx.createRadialGradient(240, 132, 90, 240, 132, 270);
@@ -460,103 +466,6 @@ export function drawMapShot(ctx, t) {
   g.addColorStop(1, 'rgba(0,0,0,0.42)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 480, 270);
-
-  // 敌军：红点从四面压向城
-  const close = ease(clamp((t - 0.8) / 3.2, 0, 1));
-  const enemy = [
-    { x: 244, y: 230, tx: 244, ty: 198, n: 9, seed: 10 },
-    { x: 378, y: 162, tx: 332, ty: 150, n: 7, seed: 30 },
-    { x: 106, y: 162, tx: 156, ty: 150, n: 7, seed: 50 },
-    { x: 310, y: 60, tx: 304, ty: 96, n: 6, seed: 70 },
-  ];
-  for (const m of enemy) {
-    const x = lerp(m.x, m.tx, close);
-    const y = lerp(m.y, m.ty, close);
-    drawArmyCluster(ctx, x, y, 'enemy', m.n, m.seed, 1.55);
-  }
-
-  // 北面援军：蓝点推进，随后被红点切断、围住
-  const relief = ease(clamp((t - 1.1) / 2.4, 0, 1));
-  const cut = ease(clamp((t - 3.0) / 0.9, 0, 1));
-  const rx = 270;
-  const ry = lerp(58, 94, relief);
-  // 朝京方向的蓝色虚线：本来是接应路线
-  ctx.save();
-  ctx.setLineDash([3, 4]);
-  line(ctx, 270, 40, 270, 60, `rgba(110, 167, 194, ${0.35 - cut * 0.2})`, 1);
-  ctx.setLineDash([]);
-  ctx.restore();
-  drawArmyCluster(ctx, rx, ry, 'ally', 6, 90, 1.45, 1 - cut * 0.28);
-  // 红点从北面截断，围成一个很小的圈：援军出不去
-  if (cut > 0) {
-    ctx.save();
-    ctx.globalAlpha *= cut;
-    for (let i = 0; i < 6; i += 1) {
-      const a = (i / 6) * Math.PI * 2 + 0.25;
-      drawArmyDot(ctx, rx + Math.cos(a) * 15, ry + Math.sin(a) * 11 - 2, 'enemy', 1.25);
-    }
-    ctx.restore();
-  }
-  // 南面主攻：红点更密，已经压到城下
-  if (close > 0.5) {
-    ctx.save();
-    ctx.globalAlpha *= (close - 0.5) * 2;
-    drawArmyDot(ctx, 244, 214, 'enemy', 1.7);
-    drawArmyDot(ctx, 252, 220, 'enemy', 1.5);
-    drawArmyDot(ctx, 236, 220, 'enemy', 1.5);
-    ctx.restore();
-  }
-
-  // 合围虚线
-  if (t > 2.4) {
-    const ring = clamp((t - 2.4) / 1.5, 0, 1);
-    ctx.save();
-    ctx.strokeStyle = `rgba(160, 52, 42, ${0.50 * ring})`;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.ellipse(244, 136, 96, 66, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    // 合围方向的小箭头
-    for (const [ax, ay, rot] of [[244, 70, 0], [148, 136, Math.PI / 2], [340, 136, -Math.PI / 2], [244, 202, Math.PI]]) {
-      ctx.save();
-      ctx.translate(ax, ay);
-      ctx.rotate(rot);
-      ctx.fillStyle = `rgba(170, 58, 44, ${0.65 * ring})`;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(-5, -7);
-      ctx.lineTo(5, -7);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-
-  // 电报纸条
-  const slip = ease(clamp((t - 2.0) / 0.8, 0, 1));
-  const sx = 38;
-  const sy = lerp(216, 182, slip);
-  ctx.save();
-  ctx.translate(sx, sy);
-  ctx.rotate(-0.04);
-  ctx.fillStyle = 'rgba(0,0,0,0.42)';
-  ctx.fillRect(4, 4, 198, 62);
-  fill(ctx, '#ddd3b9', 0, 0, 198, 62);
-  line(ctx, 0.5, 0.5, 197.5, 0.5, 'rgba(71, 56, 37, 0.7)', 1);
-  line(ctx, 0.5, 61.5, 197.5, 61.5, 'rgba(71, 56, 37, 0.35)', 1);
-  text(ctx, '北线 · 急电', 7, 4, INK_SOFT, FONT_12, 'left');
-  text(ctx, '援军受阻，退守山口。', 7, 21, INK, FONT_12, 'left');
-  text(ctx, '勿外传', 7, 43, RED, FONT_12, 'left');
-  // 红铅笔圈住“受阻”
-  ctx.strokeStyle = 'rgba(150, 48, 39, 0.75)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.ellipse(44, 27, 20, 9, -0.12, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
 
   vignette(ctx, 0.48);
   grain(ctx, t);
@@ -942,81 +851,6 @@ function drawTruck(ctx, x, y, t) {
   light.addColorStop(1, 'rgba(240, 190, 100, 0)');
   ctx.fillStyle = light;
   ctx.fillRect(x + 50, y - 26, 40, 40);
-}
-
-/**
- * 红点/蓝点：作战图上的军队。红色是南境，蓝色是北面援军。
- * 不用字，靠颜色和集群形状读。
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} cx
- * @param {number} cy
- * @param {'enemy'|'ally'} side
- * @param {number} count
- * @param {number} seed
- * @param {number} scale
- * @param {number} alpha
- */
-function drawArmyCluster(ctx, cx, cy, side, count, seed, scale = 1, alpha = 1) {
-  const offsets = [
-    [-6, 0], [0, -5], [6, 0], [0, 5],
-    [-4, -5], [4, 5], [-4, 5], [4, -5], [0, 0],
-  ];
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  // 集群底下的弱光，让红/蓝点在沙面上浮起来
-  const glowColor = side === 'enemy' ? 'rgba(184, 64, 44, ALPHA)' : 'rgba(88, 143, 170, ALPHA)';
-  const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 26 * scale);
-  g.addColorStop(0, glowColor.replace('ALPHA', '0.14'));
-  g.addColorStop(1, glowColor.replace('ALPHA', '0'));
-  ctx.fillStyle = g;
-  ctx.fillRect(cx - 30 * scale, cy - 30 * scale, 60 * scale, 60 * scale);
-
-  for (let i = 0; i < count; i += 1) {
-    const off = offsets[i % offsets.length];
-    const jx = (rand(seed + i * 3) - 0.5) * 2.4;
-    const jy = (rand(seed + i * 7 + 9) - 0.5) * 2.0;
-    drawArmyDot(ctx, cx + off[0] * scale + jx, cy + off[1] * scale + jy, side, scale * (0.92 + rand(seed + i) * 0.16));
-  }
-  ctx.restore();
-}
-
-/**
- * 单颗军棋圆点：有阴影、顶光、暗边，近看像黄铜/珐琅棋子。
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} x
- * @param {number} y
- * @param {'enemy'|'ally'} side
- * @param {number} scale
- */
-function drawArmyDot(ctx, x, y, side, scale = 1) {
-  const r = 3.05 * scale;
-  const top = side === 'enemy' ? '#cf6750' : '#84aec2';
-  const mid = side === 'enemy' ? '#a33a2c' : '#3d6b86';
-  const low = side === 'enemy' ? '#5b1b15' : '#193544';
-  ctx.fillStyle = 'rgba(0,0,0,0.42)';
-  ctx.beginPath();
-  ctx.ellipse(x + 1.2, y + 1.8, r * 1.02, r * 0.82, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // 暗边
-  ctx.fillStyle = low;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  // 主体
-  ctx.fillStyle = mid;
-  ctx.beginPath();
-  ctx.arc(x, y - 0.4, r - 0.7, 0, Math.PI * 2);
-  ctx.fill();
-  // 顶部受光
-  ctx.fillStyle = top;
-  ctx.beginPath();
-  ctx.arc(x - r * 0.28, y - r * 0.34, r * 0.48, 0, Math.PI * 2);
-  ctx.fill();
-  // 一点高光
-  ctx.fillStyle = 'rgba(255, 238, 205, 0.55)';
-  ctx.beginPath();
-  ctx.arc(x - r * 0.42, y - r * 0.45, Math.max(0.6, r * 0.15), 0, Math.PI * 2);
-  ctx.fill();
 }
 
 /** @param {CanvasRenderingContext2D} ctx */

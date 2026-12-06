@@ -153,6 +153,11 @@ function pickFace(fonts, size) {
   if (size === 8) return { face: fonts.small, scale: 1 };
   if (size === 16) return { face: fonts.small, scale: 2 };
   if (size === 32) return { face: fonts.small, scale: 4 };
+  // 大标题也走 12px 图集的整数倍放大，避免原生 fillText 的灰度抗锯齿。
+  if (size === 36) return { face: fonts.main, scale: 3 };
+  if (size === 48) return { face: fonts.main, scale: 4 };
+  if (size === 60) return { face: fonts.main, scale: 5 };
+  if (size === 72) return { face: fonts.main, scale: 6 };
   return null;
 }
 
@@ -210,6 +215,10 @@ export function installBitmapText(ctx, fonts) {
   const nativeMeasure = ctx.measureText.bind(ctx);
   /** @type {Set<string>} */
   const missing = new Set();
+  // 字号不在 8/12/16/24/32/36/48/60/72 时只能退回原生 fillText，会糊。
+  // 记录这些字号，驱动测试直接断言为空。
+  /** @type {Set<string>} */
+  const fallbackFonts = new Set();
 
   // @ts-expect-error 只覆盖实例，不改原型
   ctx.measureText = function measureText(text) {
@@ -239,6 +248,7 @@ export function installBitmapText(ctx, fonts) {
     const spec = parseFont(this.font);
     const picked = spec ? pickFace(fonts, spec.size) : null;
     if (!picked || maxWidth !== undefined || typeof this.fillStyle !== 'string') {
+      if (spec && !picked) fallbackFonts.add(this.font);
       return nativeFill(text, x, y, maxWidth);
     }
 
@@ -269,5 +279,7 @@ export function installBitmapText(ctx, fonts) {
   return {
     /** @returns {string[]} */
     missing: () => [...missing],
+    /** @returns {string[]} */
+    fallbackFonts: () => [...fallbackFonts],
   };
 }

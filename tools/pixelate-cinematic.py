@@ -30,11 +30,17 @@ GRADE = {
 
 COLORS = 32
 W, H = 480, 270
+# Pollinations 免费接口在右下角压了水印；先裁掉底部一条，再按 16:9 重新构图。
+WATERMARK_CROP = 0.06
 
 
 def cover(im: Image.Image) -> Image.Image:
     im = ImageOps.exif_transpose(im).convert('RGB')
     sw, sh = im.size
+    cut = int(sh * WATERMARK_CROP)
+    if cut > 0:
+        im = im.crop((0, 0, sw, sh - cut))
+        sw, sh = im.size
     target = W / H
     source = sw / sh
     if source > target:
@@ -67,6 +73,24 @@ def main() -> None:
         out = os.path.join(OUT_DIR, f'{name}.png')
         quant.convert('RGB').save(out, optimize=True)
         print(f'{name}: {os.path.getsize(out) // 1024} KB')
+
+    # 两张旧底片没有源 JPG，直接从像素图裁掉底部水印，再压回 480×270。
+    for name in ('guns-night', 'trench-battle'):
+        path = os.path.join(OUT_DIR, f'{name}.png')
+        if not os.path.exists(path):
+            print(f'skip {name}: missing {path}')
+            continue
+        im = Image.open(path).convert('RGB')
+        w, h = im.size
+        cut = int(h * WATERMARK_CROP)
+        im = im.crop((0, 0, w, h - cut)).resize((W, H), Image.Resampling.LANCZOS)
+        quant = im.quantize(
+            colors=COLORS,
+            method=Image.Quantize.MEDIANCUT,
+            dither=Image.Dither.FLOYDSTEINBERG,
+        )
+        quant.convert('RGB').save(path, optimize=True)
+        print(f'{name}: {os.path.getsize(path) // 1024} KB (cropped in place)')
 
 
 if __name__ == '__main__':

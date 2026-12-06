@@ -1,7 +1,7 @@
 // @ts-check
 
 /**
- * D-29 军情沙盘。480×270，木框桌面、微缩地形、黄铜尺和纸标签。
+ * 第 2 天军情沙盘。480×270，木框桌面、微缩地形、黄铜尺和纸标签。
  * 目标不是“更细的平面地图”，而是把地图画成桌上真实存在的沙盘：
  * 城市是凸起的模型，城墙/屋顶/山头有厚度和投影，标签是插在沙盘上的纸签。
  */
@@ -48,9 +48,13 @@ const ROOF_TILE = '#8a4a34';
 const ROOF_SLATE = '#504c43';
 const ROOF_THATCH = '#6a5338';
 
-const MAP = { x: 32, y: 34, w: 416, h: 202 };
+/** 沙盘上的阵营色：蓝旗我方，红旗敌方。 */
+const FRIENDLY_BLUE = 'rgba(70, 130, 180, 0.96)';
+const ENEMY_RED = 'rgba(143, 47, 39, 0.96)';
 
-const WALL = [
+export const MAP = { x: 32, y: 34, w: 416, h: 202 };
+
+export const WALL = [
   { x: 176, y: 104 },
   { x: 194, y: 96 },
   { x: 214, y: 93 },
@@ -267,10 +271,21 @@ function cityTree(ctx, x, y) {
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} t
- * @param {{ day?: number, threat?: { south?: number | null, north?: number | null, east?: number | null, west?: number | null } }} [opts]
+ * @param {{
+ *   day?: number,
+ *   siegeDay?: number,
+ *   daysToThaw?: number,
+ *   threat?: { south?: number | null, north?: number | null, east?: number | null, west?: number | null },
+ *   labels?: boolean,
+ *   ruler?: boolean,
+ *   southTag?: boolean,
+ *   mapOverlay?: (ctx: CanvasRenderingContext2D, t: number) => void,
+ * }} [opts]
  */
 export function drawSandTable(ctx, t, opts = {}) {
-  const day = opts.day ?? 29;
+  const day = opts.day ?? 1;
+  const siegeDay = opts.siegeDay ?? 16 + day;
+  const daysToThaw = opts.daysToThaw ?? 15 - day;
   const threat = opts.threat ?? { south: 6 };
 
   drawRoom(ctx);
@@ -286,22 +301,23 @@ export function drawSandTable(ctx, t, opts = {}) {
   drawHills(ctx);
   drawFields(ctx);
   drawWater(ctx, t);
-  drawRail(ctx);
+  drawRail(ctx, t);
   drawRoads(ctx);
+  drawSouthMarsh(ctx, t);
   drawTerrainShade(ctx);
   drawCity(ctx, t);
+  drawBattlefield(ctx, t);
   drawWarmLight(ctx);
-  drawSouthRuler(ctx, t, threat);
-  drawLabels(ctx, day);
+  if (opts.ruler !== false) drawSouthRuler(ctx, t, threat, opts.southTag !== false);
+  drawLabels(ctx, day, siegeDay, daysToThaw, opts.labels !== false);
+  drawFlagLegend(ctx);
+  opts.mapOverlay?.(ctx, t);
 
   ctx.restore();
 
   drawFrameDetails(ctx);
   drawLighting(ctx, t);
   drawMagnifier(ctx);
-
-  // 让指针/日期的动态部分不被剪掉，但不压到地图边缘。
-  drawDayStamp(ctx, day);
 }
 
 /** 房间/桌面：只留一圈很暗的桌面和暖光，重点在沙盘。 */
@@ -698,13 +714,14 @@ function drawWater(ctx, t) {
   line(ctx, 102, 118, 112, 111, 'rgba(75, 62, 44, 0.75)', 2);
   line(ctx, 103, 117, 112, 110, 'rgba(209, 189, 145, 0.55)', 1);
 
-  // 河：水库 → 城西 → 南原
+  // 河：水库 → 城西 → 南原。主河从城西绕过去，西门外的公路桥跨河。
   const river = (offsetX, offsetY) => {
     ctx.beginPath();
     ctx.moveTo(104 + offsetX, 118 + offsetY);
-    ctx.bezierCurveTo(140 + offsetX, 120 + offsetY, 166 + offsetX, 124 + offsetY, 184 + offsetX, 134 + offsetY);
-    ctx.bezierCurveTo(202 + offsetX, 146 + offsetY, 198 + offsetX, 162 + offsetY, 204 + offsetX, 176 + offsetY);
-    ctx.bezierCurveTo(218 + offsetX, 202 + offsetY, 244 + offsetX, 220 + offsetY, 274 + offsetX, 236 + offsetY);
+    ctx.bezierCurveTo(112 + offsetX, 134 + offsetY, 116 + offsetX, 148 + offsetY, 126 + offsetX, 160 + offsetY);
+    ctx.bezierCurveTo(140 + offsetX, 176 + offsetY, 156 + offsetX, 188 + offsetY, 176 + offsetX, 200 + offsetY);
+    ctx.bezierCurveTo(200 + offsetX, 215 + offsetY, 228 + offsetX, 228 + offsetY, 258 + offsetX, 240 + offsetY);
+    ctx.bezierCurveTo(266 + offsetX, 243 + offsetY, 272 + offsetX, 246 + offsetY, 276 + offsetX, 248 + offsetY);
   };
   ctx.strokeStyle = 'rgba(53, 42, 29, 0.55)';
   ctx.lineWidth = 5;
@@ -718,33 +735,116 @@ function drawWater(ctx, t) {
   ctx.lineWidth = 1;
   river(-1, -2);
   ctx.stroke();
-
-  // 桥：主街跨河
-  line(ctx, 194, 130, 206, 134, 'rgba(61, 44, 28, 0.8)', 3);
-  line(ctx, 195, 129, 206, 133, 'rgba(205, 178, 128, 0.85)', 1);
-  line(ctx, 194, 133, 206, 137, 'rgba(61, 44, 28, 0.65)', 1);
 }
 
-/** 铁路：填土路基、黄铜轨、隧道口、站台、机车厂。 */
-function drawRail(ctx) {
-  // 北段/南段，穿过城时由城内铁路补上
-  for (const [y0, y1] of [[38, 96], [170, 236]]) {
-    line(ctx, 280, y0, 280, y1, 'rgba(58, 45, 29, 0.78)', 7);
-    line(ctx, 280, y0, 280, y1, 'rgba(164, 140, 100, 0.93)', 5);
-    line(ctx, 278, y0, 278, y1, 'rgba(68, 47, 25, 0.9)', 1);
-    line(ctx, 282, y0, 282, y1, 'rgba(68, 47, 25, 0.9)', 1);
-    line(ctx, 277, y0, 277, y1, 'rgba(211, 178, 107, 0.52)', 1);
-    for (let y = y0 + 2; y < y1; y += 6) {
-      line(ctx, 276, y, 284, y, 'rgba(73, 52, 31, 0.72)', 1);
-    }
-  }
+/**
+ * 铁路：北隧道 → 城东车站 → 南原。
+ * 正线沿城墙东侧走，东站在东门对面、城墙外；北段被炸断三处，
+ * 军列残骸停在断口旁，南段和车站已经落在敌军手里。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} t
+ */
+function drawRail(ctx, t) {
+  // 分段画：断口处留 4~5px 的空，能看出是三段。
+  const segs = [
+    [{ x: 280, y: 66 }, { x: 280, y: 86 }],
+    [{ x: 280, y: 86 }, { x: 285, y: 91 }],
+    [{ x: 291, y: 96 }, { x: 296, y: 99 }],
+    [{ x: 302, y: 102 }, { x: 306, y: 105 }],
+    [{ x: 312, y: 108 }, { x: 342, y: 124 }],
+    [{ x: 342, y: 124 }, { x: 342, y: 236 }],
+  ];
+  for (const [a, b] of segs) railSegment(ctx, a, b);
+
+  // 三处断口：烧黑的道砟、断开的轨头、一点余烬。
+  for (const [x, y] of [[288, 93.5], [299, 100.5], [309, 106.5]]) railCut(ctx, x, y);
+
+  // 被炸的军列：车头歪在断口南侧，烟还在冒。
+  drawRailWreck(ctx, t);
+
   // 北隧道口
   fill(ctx, '#20150d', 274, 66, 14, 9);
   fill(ctx, '#090604', 277, 68, 8, 5);
   line(ctx, 273, 65, 289, 65, 'rgba(230, 205, 155, 0.55)', 1);
+
+  // 东站：站房在铁路西侧，站台朝轨道；水塔和货棚是这个小站的全部家当。
+  building(ctx, 326, 106, 15, 9, 3, '#4d4840', '#3a352e', {
+    snow: true, windows: true, sideDark: 'rgba(36, 32, 27, 0.92)',
+  });
+  fill(ctx, 'rgba(202, 188, 158, 0.92)', 324, 116, 19, 3);
+  line(ctx, 324, 116, 343, 116, 'rgba(80, 62, 40, 0.85)', 1);
+  line(ctx, 324, 119, 343, 119, 'rgba(80, 62, 40, 0.85)', 1);
+  fill(ctx, 'rgba(58, 46, 32, 0.9)', 329, 112, 9, 2);
+  // 水塔
+  line(ctx, 345, 103, 345, 112, 'rgba(58, 44, 28, 0.9)', 2);
+  fill(ctx, 'rgba(118, 98, 68, 0.92)', 342, 99, 7, 4);
+  fill(ctx, 'rgba(220, 210, 184, 0.35)', 343, 99, 5, 1);
+
+  // 东站已被敌军占：站房屋顶插一面小红旗。
+  line(ctx, 334, 104, 334, 99, 'rgba(52, 37, 22, 0.95)', 1);
+  poly(ctx, [
+    { x: 335, y: 99 }, { x: 341, y: 100 }, { x: 339, y: 103 }, { x: 335, y: 102 },
+  ], 'rgba(143, 47, 39, 0.96)');
+
   // 南端涵洞
-  fill(ctx, '#24170e', 276, 230, 10, 7);
-  fill(ctx, '#090604', 278, 232, 6, 4);
+  fill(ctx, '#24170e', 338, 230, 10, 7);
+  fill(ctx, '#090604', 340, 232, 6, 4);
+}
+
+/** 一段有路基、枕木和双轨的铁路。 */
+function railSegment(ctx, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.5) return;
+  const nx = -dy / len;
+  const ny = dx / len;
+  line(ctx, a.x, a.y, b.x, b.y, 'rgba(58, 45, 29, 0.78)', 7);
+  line(ctx, a.x, a.y, b.x, b.y, 'rgba(164, 140, 100, 0.93)', 5);
+  for (let d = 2; d < len; d += 6) {
+    const cx = a.x + (dx * d) / len;
+    const cy = a.y + (dy * d) / len;
+    line(ctx, cx - nx * 4, cy - ny * 4, cx + nx * 4, cy + ny * 4, 'rgba(73, 52, 31, 0.72)', 1);
+  }
+  for (const off of [-1.5, 1.5]) {
+    line(ctx, a.x + nx * off, a.y + ny * off, b.x + nx * off, b.y + ny * off, 'rgba(68, 47, 25, 0.9)', 1);
+  }
+  line(ctx, a.x - nx * 2.2, a.y - ny * 2.2, b.x - nx * 2.2, b.y - ny * 2.2, 'rgba(211, 178, 107, 0.52)', 1);
+}
+
+/** 一处炸断：黑道砟、断轨头、余烬。 */
+function railCut(ctx, x, y) {
+  fill(ctx, 'rgba(20, 13, 8, 0.88)', x - 3, y - 2, 6, 4);
+  fill(ctx, 'rgba(96, 58, 28, 0.6)', x - 2, y - 1, 4, 2);
+  fill(ctx, 'rgba(212, 180, 110, 0.85)', x - 4, y - 1, 2, 1);
+  fill(ctx, 'rgba(212, 180, 110, 0.85)', x + 2, y, 2, 1);
+  fill(ctx, 'rgba(225, 96, 40, 0.7)', x + 1, y + 1, 1, 1);
+}
+
+/** 断口边的军列残骸：一小节车头和车厢，火还没灭。 */
+function drawRailWreck(ctx, t) {
+  ctx.save();
+  ctx.translate(304, 102);
+  ctx.rotate(-0.16);
+  fill(ctx, 'rgba(16, 10, 7, 0.4)', -11, 3, 23, 4);
+  fill(ctx, '#17110c', -11, -6, 6, 9);
+  fill(ctx, '#241a12', -5, -5, 13, 8);
+  fill(ctx, '#0e0a07', 8, -4, 5, 7);
+  fill(ctx, 'rgba(188, 168, 128, 0.25)', -11, -6, 23, 1);
+  for (const wx of [-8, -2, 5, 10]) {
+    ctx.fillStyle = '#080604';
+    ctx.beginPath();
+    ctx.arc(wx, 3, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const flame = 0.55 + Math.sin(t * 7) * 0.2;
+  fill(ctx, `rgba(240, 110, 40, ${0.55 * flame})`, -7, -4, 2, 5);
+  fill(ctx, `rgba(255, 176, 74, ${0.45 * flame})`, -6, -3, 1, 3);
+  for (let i = 0; i < 3; i += 1) {
+    ctx.fillStyle = `rgba(46, 38, 30, ${0.18 - i * 0.045})`;
+    ctx.fillRect(-3 + i * 2, -12 - i * 3 - ((t * 4 + i * 5) % 6), 2, 2);
+  }
+  ctx.restore();
 }
 
 /** 道路：压实的浅沙带，两侧有车辙/边线。 */
@@ -762,6 +862,393 @@ function drawRoads(ctx) {
   road(316, 132, 446, 132, 4);
   // 北面岔路
   line(ctx, 241, 62, 198, 78, 'rgba(184, 160, 117, 0.65)', 2);
+
+  // 西门外的白河大桥：桥面被炸断，中间露出河水。
+  drawWestBridge(ctx);
+}
+
+/** 西门外跨白河的石桥，桥面中段已被炸断。 */
+function drawWestBridge(ctx) {
+  // 桥体投影
+  line(ctx, 98, 135, 126, 135, 'rgba(24, 16, 10, 0.35)', 9);
+  // 两截桥面（中间 4px 断口）
+  for (const [x0, x1] of [[98, 110], [114, 126]]) {
+    line(ctx, x0, 132, x1, 132, 'rgba(48, 34, 21, 0.92)', 9);
+    line(ctx, x0 + 1, 131, x1 - 1, 131, 'rgba(198, 172, 126, 0.96)', 5);
+    line(ctx, x0 + 1, 129, x1 - 1, 129, 'rgba(238, 216, 172, 0.7)', 1);
+    line(ctx, x0 + 1, 135, x1 - 1, 135, 'rgba(70, 52, 32, 0.8)', 1);
+  }
+  // 桥墩/石缝
+  for (const x of [101, 105, 119, 123]) {
+    line(ctx, x, 129, x, 135, 'rgba(92, 72, 46, 0.7)', 1);
+  }
+  // 断口：河水、断开的桥头石
+  fill(ctx, 'rgba(62, 91, 94, 0.98)', 109, 127, 6, 10);
+  fill(ctx, 'rgba(151, 183, 181, 0.38)', 110, 128, 4, 1);
+  fill(ctx, 'rgba(36, 26, 17, 0.85)', 108, 127, 2, 9);
+  fill(ctx, 'rgba(36, 26, 17, 0.85)', 114, 127, 2, 9);
+  fill(ctx, 'rgba(198, 172, 126, 0.5)', 108, 127, 2, 1);
+  fill(ctx, 'rgba(198, 172, 126, 0.5)', 114, 127, 2, 1);
+}
+
+/**
+ * 南门外的河滩/沼泽：一条走私小路从南门绕开路障，通到地图下缘。
+ * 它不是大道：只有 2px 宽，两侧是水洼、芦苇和敌军的交叉火力。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} t
+ */
+function drawSouthMarsh(ctx, t) {
+  // 沼泽水洼/冻泥
+  const patches = [
+    [252, 188, 8, 4], [260, 195, 7, 3], [249, 203, 6, 3],
+    [262, 210, 8, 4], [252, 218, 6, 3], [261, 226, 7, 3],
+    [255, 233, 6, 2],
+  ];
+  for (let i = 0; i < patches.length; i += 1) {
+    const [x, y, rx, ry] = patches[i];
+    ctx.fillStyle = 'rgba(43, 55, 45, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(58, 82, 80, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(x - 1, y - 1, rx * 0.55, ry * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(178, 190, 168, 0.18)';
+    ctx.fillRect(Math.round(x - rx * 0.5), Math.round(y - ry), Math.round(rx), 1);
+  }
+
+  // 走私小路：窄、碎、绕开南门公路的路障
+  const trail = [
+    { x: 247, y: 180 }, { x: 252, y: 187 }, { x: 249, y: 194 },
+    { x: 255, y: 201 }, { x: 252, y: 208 }, { x: 257, y: 215 },
+    { x: 254, y: 222 }, { x: 258, y: 229 }, { x: 256, y: 236 },
+  ];
+  ctx.strokeStyle = 'rgba(72, 56, 36, 0.65)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(trail[0].x, trail[0].y);
+  for (let i = 1; i < trail.length; i += 1) ctx.lineTo(trail[i].x, trail[i].y);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(178, 158, 118, 0.9)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(trail[0].x, trail[0].y);
+  for (let i = 1; i < trail.length; i += 1) ctx.lineTo(trail[i].x, trail[i].y);
+  ctx.stroke();
+  // 被踩塌的雪/碎石
+  for (let i = 0; i < 6; i += 1) {
+    const p = trail[1 + (i % (trail.length - 2))];
+    fill(ctx, 'rgba(222, 214, 196, 0.35)', p.x - 3 + rand(i + 740) * 5, p.y + 1, 2, 1);
+  }
+
+  // 芦苇/枯草
+  for (let i = 0; i < 22; i += 1) {
+    const x = 247 + rand(i + 700) * 25;
+    const y = 186 + rand(i + 720) * 48;
+    const h = 1 + Math.floor(rand(i + 730) * 3);
+    line(ctx, x, y, x + (rand(i + 735) > 0.5 ? 1 : -1), y - h, 'rgba(86, 99, 66, 0.62)', 1);
+  }
+  // 冰面反光
+  for (let i = 0; i < 4; i += 1) {
+    const x = 250 + rand(i + 760) * 16;
+    const y = 190 + rand(i + 770) * 40;
+    line(ctx, x, y, x + 3, y, `rgba(198, 220, 208, ${0.12 + Math.sin(t * 1.3 + i) * 0.04})`, 1);
+  }
+}
+
+/**
+ * 城外战场：北口阻援、南门沼泽、敌军围城工事、我军仓促防线。
+ * 用旗子/帐篷/炮位/堑壕这类小体量道具讲态势，不再铺大色块控制区。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} t
+ */
+function drawBattlefield(ctx, t) {
+  const ENEMY = ENEMY_RED;
+  const FRIENDLY = FRIENDLY_BLUE;
+
+  // ---- 北面山口：援军在路北，敌军堵住山口和隧道 ----
+  // 友军援军/后方营地
+  drawTent(ctx, 232, 45, 'friendly');
+  drawTent(ctx, 250, 45, 'friendly');
+  drawUnitFlag(ctx, 246, 41, 7, t, FRIENDLY);
+  drawCrates(ctx, 238, 50, 'friendly');
+  // 东侧后方营地
+  drawTent(ctx, 312, 62, 'friendly');
+  drawTent(ctx, 324, 62, 'friendly');
+  drawUnitFlag(ctx, 318, 58, 7, t, FRIENDLY);
+
+  // 敌军山口阻援：路障、堑壕、炮位、帐篷、旗
+  drawTrench(ctx, [
+    { x: 228, y: 80 }, { x: 237, y: 77 }, { x: 246, y: 81 },
+    { x: 255, y: 78 }, { x: 264, y: 82 }, { x: 273, y: 78 },
+    { x: 282, y: 82 }, { x: 291, y: 78 }, { x: 300, y: 81 },
+  ], 'enemy');
+  drawCheckpoint(ctx, 241, 74, 'enemy');
+  drawBunker(ctx, 268, 72, 'enemy');
+  drawBunker(ctx, 292, 72, 'enemy');
+  drawGunPit(ctx, 252, 78, Math.PI / 2, 'enemy');
+  drawGunPit(ctx, 300, 78, Math.PI / 2, 'enemy');
+  drawTent(ctx, 230, 68, 'enemy');
+  drawTent(ctx, 258, 66, 'enemy');
+  drawTent(ctx, 296, 68, 'enemy');
+  drawUnitFlag(ctx, 246, 64, 7, t, ENEMY);
+  drawUnitFlag(ctx, 290, 64, 7, t, ENEMY);
+
+  // 山口到北门之间的弹坑
+  for (const [x, y] of [[235, 86], [250, 88], [265, 86], [280, 89], [295, 87]]) {
+    ctx.fillStyle = 'rgba(38, 28, 18, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 2.4, 1.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 北门我军街垒
+  drawTrench(ctx, [
+    { x: 231, y: 92 }, { x: 237, y: 90 }, { x: 243, y: 93 },
+    { x: 249, y: 90 }, { x: 255, y: 93 },
+  ], 'friendly');
+  drawUnitFlag(ctx, 250, 89, 7, t, FRIENDLY);
+
+  // ---- 南门：我军仓促防线，敌军围城工事 ----
+  // 南门两侧的浅壕/街垒（让开中间公路）
+  drawTrench(ctx, [{ x: 224, y: 177 }, { x: 230, y: 175 }, { x: 236, y: 178 }, { x: 240, y: 176 }], 'friendly');
+  drawTrench(ctx, [{ x: 250, y: 176 }, { x: 256, y: 178 }, { x: 262, y: 175 }, { x: 268, y: 178 }], 'friendly');
+  drawUnitFlag(ctx, 228, 174, 7, t, FRIENDLY);
+  drawUnitFlag(ctx, 262, 174, 7, t, FRIENDLY);
+
+  // 敌军南线：西段
+  drawTrench(ctx, [
+    { x: 194, y: 196 }, { x: 202, y: 191 }, { x: 210, y: 196 },
+    { x: 218, y: 192 }, { x: 226, y: 197 }, { x: 234, y: 193 },
+  ], 'enemy');
+  drawGunPit(ctx, 210, 201, -Math.PI / 2, 'enemy');
+  drawTent(ctx, 204, 208, 'enemy');
+  drawTent(ctx, 218, 210, 'enemy');
+  drawUnitFlag(ctx, 200, 201, 8, t, ENEMY);
+
+  // 敌军南线：东段
+  drawTrench(ctx, [
+    { x: 266, y: 195 }, { x: 274, y: 191 }, { x: 282, y: 196 },
+    { x: 290, y: 192 }, { x: 298, y: 197 }, { x: 306, y: 193 },
+    { x: 314, y: 197 },
+  ], 'enemy');
+  drawGunPit(ctx, 278, 202, -Math.PI / 2, 'enemy');
+  drawGunPit(ctx, 312, 200, -Math.PI / 2, 'enemy');
+  drawTent(ctx, 274, 210, 'enemy');
+  drawTent(ctx, 292, 208, 'enemy');
+  drawTent(ctx, 310, 212, 'enemy');
+  drawUnitFlag(ctx, 286, 205, 8, t, ENEMY);
+  drawUnitFlag(ctx, 318, 201, 8, t, ENEMY);
+
+  // 敌军南线指挥所/补给堆
+  drawBunker(ctx, 326, 184, 'enemy');
+  drawUnitFlag(ctx, 330, 180, 9, t, ENEMY);
+  drawCrates(ctx, 334, 176, 'enemy');
+  drawCrates(ctx, 338, 178, 'enemy');
+
+  // 南门公路上的敌军路障：主路被掐死，走私小路从旁边绕
+  drawCheckpoint(ctx, 244, 194, 'enemy');
+  drawCheckpoint(ctx, 244, 216, 'enemy');
+  drawCheckpoint(ctx, 244, 232, 'enemy');
+  drawCheckpoint(ctx, 258, 232, 'enemy');
+  drawUnitFlag(ctx, 261, 228, 6, t, ENEMY);
+
+  // 铁丝网
+  drawWire(ctx, [{ x: 196, y: 188 }, { x: 232, y: 188 }]);
+  drawWire(ctx, [{ x: 268, y: 188 }, { x: 320, y: 188 }]);
+
+  // ---- 东线：车站、公路、围城工事 ----
+  drawTrench(ctx, [
+    { x: 330, y: 156 }, { x: 338, y: 152 }, { x: 346, y: 157 },
+    { x: 354, y: 153 }, { x: 362, y: 158 },
+  ], 'enemy');
+  drawGunPit(ctx, 342, 164, -Math.PI / 2, 'enemy');
+  drawTent(ctx, 350, 172, 'enemy');
+  drawTent(ctx, 362, 178, 'enemy');
+  drawUnitFlag(ctx, 346, 150, 8, t, ENEMY);
+  drawCheckpoint(ctx, 368, 132, 'enemy');
+  drawUnitFlag(ctx, 372, 128, 7, t, ENEMY);
+  drawTent(ctx, 376, 136, 'enemy');
+  drawWire(ctx, [{ x: 324, y: 122 }, { x: 342, y: 122 }]);
+
+  // 东门我军街垒
+  drawTrench(ctx, [{ x: 310, y: 128 }, { x: 314, y: 125 }, { x: 318, y: 129 }, { x: 322, y: 126 }], 'friendly');
+  drawUnitFlag(ctx, 318, 126, 7, t, FRIENDLY);
+
+  // 东线远端：通往最右缘友军据点的公路被敌军哨卡切断
+  drawCheckpoint(ctx, 424, 132, 'enemy');
+  drawUnitFlag(ctx, 428, 128, 7, t, ENEMY);
+
+  // ---- 西线：桥被炸断，敌军在对岸 ----
+  // 西门外我军后方营地
+  drawTent(ctx, 140, 116, 'friendly');
+  drawTent(ctx, 152, 116, 'friendly');
+  drawUnitFlag(ctx, 146, 112, 7, t, FRIENDLY);
+  // 西门我军街垒
+  drawTrench(ctx, [{ x: 156, y: 128 }, { x: 160, y: 125 }, { x: 164, y: 129 }, { x: 168, y: 126 }], 'friendly');
+  drawUnitFlag(ctx, 161, 126, 7, t, FRIENDLY);
+  // 对岸敌军前哨
+  drawTent(ctx, 88, 160, 'enemy');
+  drawTent(ctx, 100, 168, 'enemy');
+  drawGunPit(ctx, 104, 156, 0, 'enemy');
+  drawUnitFlag(ctx, 94, 154, 8, t, ENEMY);
+  drawCheckpoint(ctx, 98, 130, 'enemy');
+
+  // ---- 城内：补给堆/军旗 ----
+  drawCrates(ctx, 299, 156, 'friendly');
+  drawCrates(ctx, 303, 158, 'friendly');
+  drawUnitFlag(ctx, 300, 154, 6, t, FRIENDLY);
+
+  // ---- 最右缘的友军小据点：彩蛋，不标名 ----
+  drawEnclaveTown(ctx);
+
+  // ---- 援军轴线：从路北营地向南，箭头终止在敌军山口路障 ----
+  ctx.save();
+  ctx.setLineDash([2, 2]);
+  line(ctx, 241, 51, 241, 68, 'rgba(96, 190, 166, 0.78)', 1);
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(96, 190, 166, 0.85)';
+  ctx.beginPath();
+  ctx.moveTo(241, 71);
+  ctx.lineTo(238, 66);
+  ctx.lineTo(244, 66);
+  ctx.closePath();
+  ctx.fill();
+  // 敌军封口
+  line(ctx, 235, 71, 247, 71, 'rgba(143, 47, 39, 0.95)', 2);
+  line(ctx, 237, 67, 245, 74, 'rgba(143, 47, 39, 0.7)', 1);
+  line(ctx, 245, 67, 237, 74, 'rgba(143, 47, 39, 0.7)', 1);
+  ctx.restore();
+}
+
+/** 小帐篷：敌军棕灰，友军青灰；带雪线。 */
+function drawTent(ctx, x, y, side = 'enemy') {
+  const cloth = side === 'friendly' ? 'rgba(84, 100, 88, 0.96)' : 'rgba(74, 62, 47, 0.96)';
+  const edge = side === 'friendly' ? 'rgba(48, 66, 58, 0.92)' : 'rgba(43, 34, 25, 0.92)';
+  fill(ctx, 'rgba(22, 15, 9, 0.32)', x + 1, y + 4, 7, 1);
+  poly(ctx, [
+    { x, y: y + 4 }, { x: x + 3.5, y: y - 2 }, { x: x + 7, y: y + 4 },
+  ], cloth, edge, 1);
+  line(ctx, x + 1.2, y + 3, x + 3.5, y - 1, 'rgba(230, 223, 205, 0.38)', 1);
+  fill(ctx, 'rgba(18, 12, 8, 0.85)', x + 3, y + 3, 2, 1);
+}
+
+/** 炮位：沙袋圈 + 一根炮管。angle 是炮口方向。 */
+function drawGunPit(ctx, x, y, angle = 0, side = 'enemy') {
+  const ring = side === 'friendly' ? 'rgba(96, 108, 92, 0.95)' : 'rgba(112, 96, 67, 0.95)';
+  ctx.fillStyle = 'rgba(24, 16, 9, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(x + 1, y + 2, 4, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = ring;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 4, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = side === 'friendly' ? 'rgba(48, 72, 64, 0.8)' : 'rgba(68, 45, 30, 0.85)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  for (let i = 0; i < 5; i += 1) {
+    const a = (i / 5) * Math.PI * 2;
+    fill(ctx, 'rgba(166, 146, 108, 0.82)', x + Math.cos(a) * 3.1 - 0.5, y + Math.sin(a) * 1.6 - 0.5, 1, 1);
+  }
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  line(ctx, x, y, x + dx * 7, y + dy * 7, 'rgba(48, 38, 26, 0.95)', 1.5);
+  fill(ctx, 'rgba(22, 15, 9, 0.9)', x + dx * 7 - 1, y + dy * 7 - 1, 2, 2);
+}
+
+/** 沙袋掩体/地堡。 */
+function drawBunker(ctx, x, y, side = 'enemy') {
+  const body = side === 'friendly' ? 'rgba(88, 98, 82, 0.96)' : 'rgba(82, 68, 50, 0.96)';
+  fill(ctx, 'rgba(22, 15, 9, 0.35)', x + 1, y + 3, 7, 2);
+  fill(ctx, body, x, y, 7, 4);
+  fill(ctx, 'rgba(16, 11, 7, 0.92)', x + 1, y + 1, 5, 1);
+  fill(ctx, 'rgba(190, 174, 138, 0.42)', x, y, 7, 1);
+}
+
+/** 堑壕：深色折线 + 沙袋点。 */
+function drawTrench(ctx, pts, side = 'enemy') {
+  const color = side === 'friendly' ? 'rgba(52, 72, 64, 0.92)' : 'rgba(58, 42, 28, 0.94)';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.stroke();
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    for (let d = 1; d < len; d += 4) {
+      const x = a.x + ((b.x - a.x) * d) / len;
+      const y = a.y + ((b.y - a.y) * d) / len;
+      fill(ctx, 'rgba(156, 136, 100, 0.7)', x - 0.5, y - 1.5, 1, 1);
+    }
+  }
+}
+
+/** 铁丝网：细虚线 + 短刺。 */
+function drawWire(ctx, pts) {
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    line(ctx, a.x, a.y, b.x, b.y, 'rgba(52, 40, 27, 0.62)', 1, [1, 1]);
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    for (let d = 2; d < len; d += 7) {
+      const x = a.x + ((b.x - a.x) * d) / len;
+      const y = a.y + ((b.y - a.y) * d) / len;
+      line(ctx, x - 1, y - 1, x + 1, y + 1, 'rgba(62, 48, 32, 0.55)', 1);
+      line(ctx, x - 1, y + 1, x + 1, y - 1, 'rgba(62, 48, 32, 0.55)', 1);
+    }
+  }
+}
+
+/** 补给箱。 */
+function drawCrates(ctx, x, y, side = 'enemy') {
+  const c = side === 'friendly' ? 'rgba(106, 106, 82, 0.95)' : 'rgba(104, 84, 58, 0.95)';
+  fill(ctx, 'rgba(22, 15, 9, 0.32)', x + 1, y + 2, 7, 3);
+  fill(ctx, c, x, y, 3, 2);
+  fill(ctx, c, x + 3, y + 1, 3, 2);
+  fill(ctx, c, x + 1, y + 3, 3, 2);
+  fill(ctx, 'rgba(206, 190, 156, 0.45)', x, y, 3, 1);
+}
+
+/** 路障/哨卡：横杆 + 小旗。 */
+function drawCheckpoint(ctx, x, y, side = 'enemy') {
+  const cloth = side === 'friendly' ? FRIENDLY_BLUE : 'rgba(143, 47, 39, 0.95)';
+  line(ctx, x - 4, y + 2, x + 4, y + 2, 'rgba(46, 34, 21, 0.95)', 2);
+  fill(ctx, 'rgba(200, 182, 144, 0.92)', x - 4, y + 2, 2, 1);
+  fill(ctx, 'rgba(200, 182, 144, 0.92)', x + 2, y + 2, 2, 1);
+  line(ctx, x - 4, y - 1, x - 4, y + 2, 'rgba(50, 36, 22, 0.9)', 1);
+  fill(ctx, cloth, x - 3, y - 1, 4, 2);
+}
+
+/** 小旗：沿用城旗的画法，给城外据点一个颜色身份。 */
+function drawUnitFlag(ctx, x, y, poleH, t, color) {
+  drawFlag(ctx, x, y, poleH, t, color);
+}
+
+/** 地图最右缘的友军小据点：两间屋、一段土围、一面小旗。 */
+function drawEnclaveTown(ctx) {
+  poly(ctx, [
+    { x: 437, y: 109 }, { x: 440, y: 106 }, { x: 443, y: 109 },
+    { x: 443, y: 112 }, { x: 437, y: 112 },
+  ], 'rgba(96, 78, 54, 0.92)');
+  poly(ctx, [
+    { x: 439, y: 114 }, { x: 442, y: 111 }, { x: 445, y: 114 },
+    { x: 445, y: 117 }, { x: 439, y: 117 },
+  ], 'rgba(72, 58, 42, 0.92)');
+  line(ctx, 441, 106, 441, 101, 'rgba(60, 44, 28, 0.9)', 1);
+  poly(ctx, [
+    { x: 442, y: 101 }, { x: 447, y: 102 }, { x: 446, y: 105 }, { x: 442, y: 104 },
+  ], FRIENDLY_BLUE);
+  ctx.strokeStyle = 'rgba(90, 72, 50, 0.8)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(436, 110);
+  ctx.lineTo(436, 117);
+  ctx.stroke();
 }
 
 /** 城市：抬起的台地、城墙、城门、屋顶、河/铁路、指挥旗。 */
@@ -813,13 +1300,38 @@ function drawCity(ctx, t) {
   ctx.bezierCurveTo(204, 110, 203, 128, 197, 144);
   ctx.stroke();
 
-  // 城内铁路 + 站台
-  line(ctx, 280, 96, 280, 170, 'rgba(65, 49, 31, 0.72)', 5);
-  line(ctx, 278, 96, 278, 170, 'rgba(76, 50, 24, 0.95)', 1);
-  line(ctx, 282, 96, 282, 170, 'rgba(76, 50, 24, 0.95)', 1);
-  line(ctx, 277, 96, 277, 170, 'rgba(222, 187, 112, 0.56)', 1);
-  for (let y = 98; y < 170; y += 6) line(ctx, 276, y, 284, y, 'rgba(72, 50, 29, 0.62)', 1);
-  building(ctx, 267, 114, 21, 8, 2, '#6f4a37', '#4b3324', { snow: true });
+  // 主街跨内河的小桥
+  line(ctx, 193, 130, 207, 134, 'rgba(61, 44, 28, 0.8)', 4);
+  line(ctx, 194, 129, 206, 133, 'rgba(205, 178, 128, 0.9)', 2);
+  line(ctx, 194, 132, 206, 136, 'rgba(70, 52, 32, 0.65)', 1);
+
+  // 东门内的调车场：正线和东站都在城外，城里只剩这条岔线。
+  const yardRail = (x1, y1, x2, y2) => {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return;
+    const nx = -dy / len;
+    const ny = dx / len;
+    line(ctx, x1, y1, x2, y2, 'rgba(65, 49, 31, 0.72)', 4);
+    line(ctx, x1, y1, x2, y2, 'rgba(76, 50, 24, 0.95)', 1);
+    line(ctx, x1 - nx * 1.2, y1 - ny * 1.2, x2 - nx * 1.2, y2 - ny * 1.2, 'rgba(222, 187, 112, 0.5)', 1);
+    for (let d = 2; d < len; d += 6) {
+      const cx = x1 + (dx * d) / len;
+      const cy = y1 + (dy * d) / len;
+      line(ctx, cx - nx * 2.5, cy - ny * 2.5, cx + nx * 2.5, cy + ny * 2.5, 'rgba(72, 50, 29, 0.62)', 1);
+    }
+  };
+  // 东门 → 调车场
+  yardRail(316, 132, 306, 136);
+  yardRail(306, 136, 296, 142);
+  yardRail(296, 142, 296, 146);
+  // 调车场：两条短轨
+  yardRail(292, 146, 310, 146);
+  yardRail(292, 152, 310, 152);
+  yardRail(296, 146, 296, 152);
+  // 货棚
+  building(ctx, 304, 140, 6, 4, 2, '#5f4231', '#3f2c20', { snow: true });
 
   // 城内建筑：高密度小屋顶，避开河、铁路、主街、铜牌和中央空地。
   // 城市要读成“挤满人的城”，不是墙里摆着几座模型。
@@ -836,13 +1348,10 @@ function drawCity(ctx, t) {
       if (bx >= 233 && bx <= 245) continue;
       // 东西主街
       if (by >= 128 && by <= 134) continue;
-      // 铁路/站台
-      if (bx >= 270 && bx <= 290) continue;
-      if (bx >= 264 && bx <= 294 && by >= 110 && by <= 126) continue;
       // 中央指挥所/城堡
       if (bx >= 208 && bx <= 250 && by >= 136 && by <= 156) continue;
-      // 机车厂
-      if (bx >= 264 && bx <= 292 && by >= 140 && by <= 158) continue;
+      // 机车厂与东门内的调车场
+      if (bx >= 264 && by >= 136 && by <= 160) continue;
       if (bx > 302) continue;
       if (rand(bi + 40) > 0.9) { bi += 1; continue; }
 
@@ -1003,8 +1512,8 @@ function drawCity(ctx, t) {
   gate(ctx, 316, 132, 'e');
   gate(ctx, 164, 132, 'w');
 
-  // 指挥旗
-  drawFlag(ctx, 222, 116, 9, t, 'rgba(143, 47, 39, 0.95)');
+  // 指挥旗：我方城，用青绿，和地图上的敌军红分开
+  drawFlag(ctx, 222, 116, 9, t, FRIENDLY_BLUE);
 }
 
 /** @param {CanvasRenderingContext2D} ctx */
@@ -1040,8 +1549,8 @@ function drawFlag(ctx, x, y, poleH, t, color) {
   ctx.fillRect(x + 2, y + 1, 4, 1);
 }
 
-/** 南面敌军距离尺 + 红旗。 */
-function drawSouthRuler(ctx, t, threat) {
+/** 南面敌军距离尺 + 红旗。showTag=false 时只留尺和旗，给防守 UI 让位。 */
+function drawSouthRuler(ctx, t, threat, showTag = true) {
   const x = 244;
   const y0 = 172;
   const y1 = 224;
@@ -1081,7 +1590,7 @@ function drawSouthRuler(ctx, t, threat) {
     ctx.fillStyle = 'rgba(240, 183, 92, 0.42)';
     ctx.fillRect(x + 2, y - 9, 5, 1);
 
-    tinyTag(ctx, `南境 ${km} 公里`, x + 11, y - 8, x + 2, y - 4, RED, true);
+    if (showTag) tinyTag(ctx, `南境 ${km} 公里`, x + 11, y - 8, x + 2, y - 4, RED, true);
     drawEnemyOutpost(ctx, x + 9, y + 7);
   } else {
     sandText(ctx, '南境方向', x + 8, y1 - 5, 'rgba(143, 47, 39, 0.8)', FONT_TAG, 'left');
@@ -1113,15 +1622,46 @@ function drawEnemyOutpost(ctx, x, y) {
   ctx.fillRect(x + 10, y + 6, 3, 1);
 }
 
-/** 固定地名：直接刻在沙盘上，细线连到铜钉，不再贴大纸签。 */
-function drawLabels(ctx, day) {
-  etchedLabel(ctx, '北隧道', 300, 52, 282, 68);
-  etchedLabel(ctx, '白河水库', 44, 124, 84, 104);
-  etchedLabel(ctx, '南门', 263, 164, 245, 168);
-  etchedLabel(ctx, '机车厂', 312, 142, 292, 148);
-  lightText(ctx, '朔京方向', 306, 38, '#e6dcc3', FONT_TAG, 'left');
+/**
+ * 左下角的小提示：蓝旗我方，红旗敌方。
+ * 只做一张压在沙盘边上的小卡，不挡城，也不做成大图例。
+ * @param {CanvasRenderingContext2D} ctx
+ */
+function drawFlagLegend(ctx) {
+  const x = 36;
+  const y = 201;
+  const w = 72;
+  const h = 26;
+  ctx.fillStyle = 'rgba(17, 12, 8, 0.82)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(196, 158, 98, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
-  drawTitleCard(ctx, day);
+  const rows = [
+    { color: FRIENDLY_BLUE, label: '蓝旗 我方' },
+    { color: ENEMY_RED, label: '红旗 敌方' },
+  ];
+  for (let i = 0; i < rows.length; i += 1) {
+    const ry = y + 4 + i * 11;
+    line(ctx, x + 6, ry, x + 6, ry + 7, 'rgba(52, 37, 22, 0.9)', 1);
+    fill(ctx, rows[i].color, x + 7, ry, 5, 3);
+    fill(ctx, 'rgba(255, 255, 255, 0.22)', x + 7, ry, 5, 1);
+    text(ctx, rows[i].label, x + 15, ry, 'rgba(238, 224, 192, 0.96)', FONT_SMALL, 'left');
+  }
+}
+
+/** 固定地名：直接刻在沙盘上，细线连到铜钉，不再贴大纸签。 */
+function drawLabels(ctx, day, siegeDay, daysToThaw, showText = true) {
+  if (showText) {
+    etchedLabel(ctx, '北隧道', 300, 52, 282, 68);
+    etchedLabel(ctx, '白河水库', 44, 124, 84, 104);
+    etchedLabel(ctx, '南门', 263, 164, 245, 168);
+    etchedLabel(ctx, '机车厂', 312, 142, 292, 148);
+    lightText(ctx, '朔京方向', 306, 38, '#e6dcc3', FONT_TAG, 'left');
+    drawTitleCard(ctx, day, siegeDay, daysToThaw);
+  }
+
   drawCompass(ctx);
 }
 
@@ -1156,11 +1696,11 @@ function etchedLabel(ctx, label, x, y, targetX, targetY, color = INK) {
 }
 
 /** 左上角的纸质军情卡。 */
-function drawTitleCard(ctx, day) {
+function drawTitleCard(ctx, day, siegeDay, daysToThaw) {
   const x = 40;
   const y = 38;
   const w = 128;
-  const h = 46;
+  const h = 60;
   ctx.fillStyle = 'rgba(24, 15, 8, 0.42)';
   ctx.fillRect(x + 2, y + 2, w, h);
   fill(ctx, PAPER, x, y, w, h);
@@ -1169,8 +1709,9 @@ function drawTitleCard(ctx, day) {
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   fill(ctx, 'rgba(143, 47, 39, 0.72)', x + 7, y + 5, w - 14, 1);
   text(ctx, '北岭城防沙盘', x + 8, y + 6, INK, FONT_TITLE, 'left');
-  text(ctx, `D-${day}`, x + 8, y + 20, RED, FONT_TITLE, 'left');
-  text(ctx, `距解冻 ${day} 天`, x + 8, y + 33, RED, FONT_TITLE, 'left');
+  text(ctx, `第 ${day} 天`, x + 8, y + 20, RED, FONT_TITLE, 'left');
+  text(ctx, `围城第 ${siegeDay} 天`, x + 8, y + 35, INK_SOFT, FONT_SMALL, 'left');
+  text(ctx, `解冻 ${daysToThaw} 天`, x + 8, y + 46, INK_SOFT, FONT_SMALL, 'left');
   // 纸卡上的铜钉
   ctx.fillStyle = 'rgba(100, 71, 35, 0.9)';
   ctx.fillRect(x + 2, y + 2, 3, 3);
@@ -1372,13 +1913,3 @@ function drawLighting(ctx, t) {
   }
 }
 
-/** 日期落在木框内侧右下，作为沙盘维护标记。 */
-function drawDayStamp(ctx, day) {
-  const x = 446;
-  const y = 240;
-  ctx.font = FONT_SCALE;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'bottom';
-  ctx.fillStyle = 'rgba(222, 197, 150, 0.55)';
-  ctx.fillText(`D-${day}`, x, y);
-}

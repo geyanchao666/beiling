@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const BASE = 'http://127.0.0.1:5173/?intro=procedural';
+const BASE = 'http://127.0.0.1:5173/?intro=procedural&noMenu=1';
 const PORT = 9461;
 const SCALE = 4;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -152,14 +152,78 @@ try {
 
   await key('Space', ' ', 32);
   await sleep(1600);
-  const o = await opening();
-  console.log('7 office', o?.phase, 'transition', await run('window.__transition'));
-  if (!o || o.phase !== 'ringing') throw new Error('did not reach office ringing');
+  let o = await opening();
+  console.log('7 office desk', o?.phase, JSON.stringify(o?.desk));
+  if (!o || o.phase !== 'desk') throw new Error(`expected office desk, got ${o?.phase}`);
+
+  // 案头：点帽子 → 拿起 → 省略号 → 主线剧情选项（先不看）→ 点文件袋，电话才响。
+  await click(206, 210);
+  await sleep(280);
+  await shot('intro-7-cap-lift.png');
+  for (let i = 0; i < 40; i += 1) {
+    o = await opening();
+    if (o?.phase === 'capLine') break;
+    await sleep(100);
+  }
+  console.log('7 cap line', o?.phase, o?.capLift);
+  if (o.phase !== 'capLine') throw new Error(`expected cap line, got ${o.phase}`);
+  await shot('intro-7-cap-line.png');
+  await sleep(600);
+  await click(240, 200);
+  for (let i = 0; i < 20; i += 1) {
+    o = await opening();
+    if (o?.phase === 'capAsk') break;
+    await sleep(100);
+  }
+  console.log('7 cap ask', o?.phase, o?.sheet?.prompt);
+  if (o.phase !== 'capAsk') throw new Error(`expected cap choice, got ${o.phase}`);
+  await shot('intro-7-cap-ask.png');
+  // 走“观看主线剧情”：确认进入战争/主角/期望的静帧序列，再跳过回案头。
+  await click(240, 176);
+  for (let i = 0; i < 20; i += 1) {
+    o = await opening();
+    if (o?.phase === 'capFilm') break;
+    await sleep(100);
+  }
+  console.log('7 cap film', o?.phase, o?.film);
+  if (o.phase !== 'capFilm') throw new Error(`expected cap film, got ${o.phase}`);
+  if (o.film?.total !== 5 || o.film?.shot !== 0) {
+    throw new Error(`unexpected film state: ${JSON.stringify(o.film)}`);
+  }
+  await sleep(900);
+  await shot('intro-7-cap-watch.png');
+  await key('Escape', 'Escape', 27);
+  for (let i = 0; i < 20; i += 1) {
+    o = await opening();
+    if (o?.phase === 'desk' && o?.capFlowDone) break;
+    await sleep(100);
+  }
+  if (o.phase !== 'desk' || !o.capFlowDone) throw new Error(`cap flow did not return to desk: ${o.phase}`);
+  await click(300, 210);
+  for (let i = 0; i < 20; i += 1) {
+    o = await opening();
+    if (o.phase === 'intel' || o.phase === 'ringing') break;
+    await sleep(150);
+  }
+  if (o.phase === 'intel') {
+    await run('window.__opening.skipMorning()');
+    for (let i = 0; i < 20; i += 1) {
+      o = await opening();
+      if (o.phase === 'ringing') break;
+      await sleep(150);
+    }
+  }
+  o = await opening();
+  console.log('8 office ringing', o?.phase, JSON.stringify(o?.desk), 'timer', o?.deskRingTimer, 'errors', JSON.stringify(await run('window.__errors')));
+  if (o.phase !== 'ringing') throw new Error(`expected office ringing, got ${o?.phase}`);
   await shot('intro-7-office.png');
 
   const errors = await run('window.__errors');
   console.log('errors', JSON.stringify(errors));
   if (errors.length) throw new Error(`runtime errors: ${JSON.stringify(errors)}`);
+  const missingGlyphs = await run('window.__bitmapText ? window.__bitmapText.missing() : []');
+  console.log('missing glyphs', JSON.stringify(missingGlyphs));
+  if (missingGlyphs.length) throw new Error(`missing glyphs: ${JSON.stringify(missingGlyphs)}`);
   ws.close();
 } catch (err) {
   console.error('FAILED', err?.stack || String(err));

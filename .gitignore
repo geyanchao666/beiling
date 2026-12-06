@@ -24,5 +24,8 @@ venv/
 tools/tts/hf/
 tools/tts/pkg/
 
+# 本地工作台与审计记录（不属于游戏运行所需）
+.task/
+
 # 日志
 *.log

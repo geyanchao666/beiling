@@ -92,9 +92,60 @@ try {
   console.log('0 start', (await snapshot()).phase);
   await click(240, 135);
   await sleep(2400);
-  const afterStart = await snapshot();
-  console.log('1 after click', afterStart.phase, 'audio', afterStart.audio);
-  if ((await snapshot()).phase !== 'ringing') throw new Error('start click did not reach ringing');
+  let s = await snapshot();
+  console.log('1 intel', s.phase, JSON.stringify(s.intel));
+  if (s.phase !== 'intel' || !s.intel?.visible) throw new Error('opening intel folder missing');
+  if (s.intel.page !== 0 || s.intel.kind !== 'briefing') {
+    throw new Error(`opening intel should open on briefing: ${JSON.stringify(s.intel)}`);
+  }
+  await sleep(350);
+  await shot('drive-opening-1a-intel.png');
+
+  for (let page = 1; page <= 3; page += 1) {
+    await click(240, 150);
+    await sleep(350);
+    s = await snapshot();
+    if (s.intel?.page !== page) throw new Error(`opening intel page ${page}: ${JSON.stringify(s.intel)}`);
+  }
+  if (s.intel.photoLoaded !== true) throw new Error('opening intel photo did not decode');
+  await shot('drive-opening-1b-photo.png');
+
+  await key('Escape', 'Escape', 27);
+  await sleep(500);
+  s = await snapshot();
+  console.log('1c special intro', s.phase, JSON.stringify(s.subtitle));
+  if (s.phase !== 'specialIntro') throw new Error(`opening special intro missing: ${s.phase}`);
+  await shot('drive-opening-1c-shell.png');
+
+  for (let i = 0; i < 6; i += 1) {
+    if (s.phase === 'special') break;
+    await click(240, 150);
+    await sleep(220);
+    s = await snapshot();
+  }
+  console.log('1d special sheet', JSON.stringify(s.sheet));
+  if (s.phase !== 'special' || !s.sheet?.visible) throw new Error('opening special sheet missing');
+  if (s.sheet.options.join(',') !== 'go-south,stay-desk,trust-qin') {
+    throw new Error(`opening special options: ${s.sheet.options.join(',')}`);
+  }
+  await shot('drive-opening-1d-sheet.png');
+
+  await click(240, 176);
+  await sleep(400);
+  s = await snapshot();
+  console.log('1e special result', s.phase, s.microChoice, JSON.stringify(s.subtitle));
+  if (s.phase !== 'specialAfter' || s.microChoice !== 'go-south') {
+    throw new Error(`opening special result wrong: ${s.phase}/${s.microChoice}`);
+  }
+  await shot('drive-opening-1e-result.png');
+
+  for (let i = 0; i < 6; i += 1) {
+    if (s.phase === 'ringing') break;
+    await click(240, 150);
+    await sleep(220);
+    s = await snapshot();
+  }
+  if (s.phase !== 'ringing') throw new Error(`opening did not ring after special: ${s.phase}`);
   await shot('drive-opening-1-ringing.png');
 
   await click(128, 210);
@@ -112,23 +163,50 @@ try {
   const atChoice = await snapshot();
   console.log('3 choice', JSON.stringify(atChoice.choice));
   if (!atChoice.choice) throw new Error('choice did not open');
+  await sleep(450);
   await shot('drive-opening-3-choice.png');
 
-  await click(88, 216);
-  await sleep(800);
+  await click(240, 195);
+  await sleep(220);
+  await shot('drive-opening-3b-stamp.png');
+  await sleep(700);
   const afterPick = await snapshot();
-  console.log('4 after strip click', afterPick.phase, afterPick.chosen);
+  console.log('4 after strip click', afterPick.phase, afterPick.chosen, JSON.stringify(afterPick.consequence));
   if (afterPick.phase !== 'aftermath') throw new Error('strip click did not choose');
-  await shot('drive-opening-4-aftermath.png');
+  if (!afterPick.consequence.visible) throw new Error('consequence still did not open');
+  if (afterPick.consequence.key !== `opening-${afterPick.chosen}`) {
+    throw new Error(`consequence key is ${afterPick.consequence.key}`);
+  }
+  await shot('drive-opening-4-consequence.png');
 
-  for (let i = 0; i < 30; i += 1) {
-    if ((await snapshot()).phase === 'title') break;
+  await click(240, 150);
+  await sleep(300);
+  const afterConsequence = await snapshot();
+  console.log('4b after consequence', afterConsequence.phase, JSON.stringify(afterConsequence.subtitle));
+  if (afterConsequence.consequence.visible) throw new Error('consequence still did not close');
+  if (!afterConsequence.subtitle) throw new Error('aftermath subtitle did not resume');
+  await shot('drive-opening-4b-aftermath.png');
+
+  let nightSeen = false;
+  for (let i = 0; i < 34; i += 1) {
+    const live = await snapshot();
+    if (live.phase === 'night' && !nightSeen) {
+      console.log('4c night', JSON.stringify(live.subtitle));
+      if (live.microChoice !== 'go-south') throw new Error(`opening night micro: ${live.microChoice}`);
+      nightSeen = true;
+      await sleep(400);
+      await shot('drive-opening-4c-night.png');
+    }
+    if (live.phase === 'title') break;
     await click(240, 150);
     await sleep(160);
   }
+  if (!nightSeen) throw new Error('opening night close did not appear');
   await sleep(700);
-  console.log('5 title', (await snapshot()).phase);
-  if ((await snapshot()).phase !== 'title') throw new Error('did not reach title');
+  const atTitle = await snapshot();
+  console.log('5 title', atTitle.phase, atTitle.microChoice);
+  if (atTitle.phase !== 'title') throw new Error('did not reach title');
+  if (atTitle.microChoice !== 'go-south') throw new Error(`opening microChoice: ${atTitle.microChoice}`);
   await shot('drive-opening-5-title.png');
 
   await key('KeyR', 'r', 82);

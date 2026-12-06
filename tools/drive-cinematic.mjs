@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const BASE = 'http://127.0.0.1:5173/?cinematic=1';
+const BASE = 'http://127.0.0.1:5173/?cinematic=1&noMenu=1';
 const PORT = 9462;
 const SCALE = 4;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -115,6 +115,11 @@ try {
   const blips = await run('window.__audio ? window.__audio.blipCount : 0');
   console.log('blips', blips);
   if (!blips) throw new Error('dialogue blips did not play');
+  const loops = await run('[...window.__sfx.sampleLoops.keys()]');
+  const musicDur = await run('window.__sfx.sampleBuffers.get("music")?.duration ?? 0');
+  console.log('loops after start', JSON.stringify(loops), 'music', musicDur);
+  if (!loops.includes('music')) throw new Error('background music did not start');
+  if (musicDur < 60) throw new Error('background music did not load');
   await shot('cin-1-trench.png');
 
   const steps = [
@@ -142,15 +147,38 @@ try {
     console.log(`${i + 2} ${step.key}`, s.phase, s.shot, s.shotT, 'dialogue', JSON.stringify(s.dialogue));
     if (step.silent && s.dialogue) throw new Error(`${step.key} should be silent`);
     if (!step.silent && !s.dialogue) throw new Error(`${step.key} has no soldier dialogue`);
+    if (step.key === 'rail' || step.key === 'brief') {
+      const sfx = await run('({ raw: window.__sfx.sampleRaw.size, decoded: window.__sfx.sampleBuffers.size, loops: [...window.__sfx.sampleLoops.keys()] })');
+      console.log(`${step.key} sfx`, JSON.stringify(sfx));
+      if (!sfx.loops.includes('fire')) throw new Error(`${step.key} fire loop did not start`);
+    }
+    if (step.key === 'map') {
+      const loops = await run('[...window.__sfx.sampleLoops.keys()]');
+      console.log('map sfx loops', JSON.stringify(loops));
+      if (loops.includes('fire')) throw new Error('fire loop kept running on the map');
+    }
     await shot(step.file);
 
-    // 专门回到南门，等新增的“吃土”那句出来，截一张证据图
+    // 印章抬起后，红印必须还留在版面上；再截一张 5.7s 的证据图
+    if (step.key === 'press') {
+      await sleep(1500);
+      await shot('cin-5b-press-stamp.png');
+    }
+
+    // 炮击落点：从镜头开头重算，确保截图正好落在 7.3s 的闪光上
+    if (step.key === 'trenchEnd') {
+      await run('window.__intro.jump(9)');
+      await sleep(7350);
+      await shot('cin-10b-trench-end-flash.png');
+    }
+
+    // 专门回到南门，等“补给线断了”那句出来，截一张证据图
     if (step.key === 'street') {
       await run('window.__intro.jump(6)');
       await sleep(13200);
       const supply = await intro();
       console.log('street supply line', JSON.stringify(supply.dialogue));
-      if (!supply.dialogue || !supply.dialogue.text.includes('吃土')) {
+      if (!supply.dialogue || !supply.dialogue.text.includes('啃雪')) {
         throw new Error('new supply-line dialogue did not appear');
       }
       await shot('cin-7b-street-supply.png');
@@ -159,14 +187,64 @@ try {
   }
 
   s = await advanceShot('office');
+  const fadePhase = await run('window.__transition.phase()');
+  console.log('transition after cinematic', fadePhase);
+  if (fadePhase !== 'out' && fadePhase !== 'in') throw new Error('cinematic did not fade into the office');
   await sleep(2200);
-  const o = await opening();
-  const blipsEnd = await run('window.__audio ? window.__audio.blipCount : 0');
-  console.log('8 game office', s?.phase, o?.phase, 'transition', await run('window.__transition'));
-  console.log('blips end', blipsEnd);
-  if (!o || o.phase !== 'ringing') throw new Error('did not reach game office ringing');
-  if (blipsEnd < 10) throw new Error(`too few dialogue blips: ${blipsEnd}`);
+  if ((await run('window.__transition.phase()')) !== null) throw new Error('office fade did not finish');
+  let o = await opening();
+  console.log('8 game office', s?.phase, o?.phase, 'desk', JSON.stringify(o?.desk));
+  if (!o || o.phase !== 'desk') throw new Error(`expected desk after transition, got ${o?.phase}`);
+  if (o.desk.cap || o.desk.file) throw new Error('desk items should start untouched');
   await shot('cin-13-game-office.png');
+
+  // 先点军官帽：拿起 → 省略号 → 主线剧情选项（先不看），再点机密文件袋。
+  await click(206, 210);
+  for (let i = 0; i < 40; i += 1) {
+    o = await opening();
+    if (o?.phase === 'capLine') break;
+    await sleep(100);
+  }
+  console.log('8 cap line', o?.phase, o?.capLift);
+  if (o.phase !== 'capLine') throw new Error(`expected cap line, got ${o.phase}`);
+  await sleep(600);
+  await click(240, 200);
+  for (let i = 0; i < 20; i += 1) {
+    o = await opening();
+    if (o?.phase === 'capAsk') break;
+    await sleep(100);
+  }
+  console.log('8 cap ask', o?.phase, o?.sheet?.prompt);
+  if (o.phase !== 'capAsk') throw new Error(`expected cap choice, got ${o.phase}`);
+  await click(240, 204);
+  await sleep(300);
+  o = await opening();
+  if (o.phase !== 'desk' || !o.capFlowDone) throw new Error(`cap flow did not return to desk: ${o.phase}`);
+  await click(300, 210);
+  await sleep(1200);
+  o = await opening();
+  if (o?.phase === 'intel') {
+    await run('window.__opening.skipMorning()');
+    for (let i = 0; i < 20; i += 1) {
+      o = await opening();
+      if (o.phase === 'ringing') break;
+      await sleep(150);
+    }
+  }
+  console.log('9 after desk clicks', o?.phase, JSON.stringify(o?.desk));
+  if (!o || o.phase !== 'ringing') throw new Error('phone did not ring after both desk items');
+  if (!o.desk.cap || !o.desk.file) throw new Error('desk click did not register both items');
+
+  const blipsEnd = await run('window.__audio ? window.__audio.blipCount : 0');
+  console.log('blips end', blipsEnd);
+  if (blipsEnd < 10) throw new Error(`too few dialogue blips: ${blipsEnd}`);
+  await shot('cin-14-game-office-ringing.png');
+
+  // 点桌上别处不能把电话接了；只有点电话本身才行。
+  await click(240, 150);
+  await sleep(300);
+  o = await opening();
+  if (o.phase !== 'ringing') throw new Error('clicking the desk answered the phone by accident');
 
   const errors = await run('window.__errors');
   console.log('errors', JSON.stringify(errors));

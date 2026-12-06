@@ -3,7 +3,6 @@
 import { Scene } from './Scene.js';
 import { drawOffice } from '../art/OfficeArt.js';
 import { drawMapShot, drawNewspaperShot } from '../art/IntroArt.js';
-import { drawBriefShot } from '../art/BriefShotArt.js';
 import {
   drawCover,
   drawLetterbox,
@@ -23,12 +22,12 @@ import {
   drawCrows,
   drawSteamPlume,
   drawSignalLamp,
-  drawMapMoves,
   drawTrenchForeground,
   drawBreath,
   drawCigarette,
 } from '../art/CinematicMotion.js';
 import { INTRO_LINES } from '../data/introDialogue.js';
+import { installBitmapText } from '../ui/BitmapText.js';
 
 const FONT_12 = '12px "Fusion Pixel 12px Monospaced SC", monospace';
 // 字幕用合成粗体：12px 是这套字体的原生尺寸，再大就会超出 480 宽。
@@ -48,10 +47,10 @@ function rand(i) {
  * 电影式序幕：
  * 战壕（两个兵）→ 战壕近景 → 城市 → 配给队列 → 印刷机与头版
  * → 伤兵收容所 → 南门 → 被炸的北线 → 沙盘 → 回到战壕
- * → 桌面通报 → 主席办公室。
+ * → 炮位余火 → 主席办公室。
  *
  * 两个兵从头到尾在同一条战壕里。中间切走的画面只是他们嘴里提到的东西，
- * 不是他们换了地方；通报和电话是主席的，他们看不见也听不见。
+ * 不是他们换了地方；办公室和电话是主席的，他们看不见也听不见。
  *
  * 画面底图是 AI 生成的电影静帧，动效由推镜、雪、烟、火星、炮火闪光、
  * 叠化和最后的像素化过渡完成。台词逐字出现时按角色发不同音高的短哔声。
@@ -65,9 +64,10 @@ export class CinematicIntroScene extends Scene {
    *   sfx: import('../audio/Sfx.js').Sfx,
    *   images: Record<string, HTMLImageElement>,
    *   voice?: { play(id:string): void, stop(): void } | null,
+   *   fonts?: { main: any, small: any } | null,
    * }} opts
    */
-  constructor({ keyboard, pointer, audio, sfx, images, voice = null }) {
+  constructor({ keyboard, pointer, audio, sfx, images, voice = null, fonts = null }) {
     super('CinematicIntroScene');
     this.keyboard = keyboard;
     this.pointer = pointer;
@@ -87,6 +87,7 @@ export class CinematicIntroScene extends Scene {
     this.shotIndex = 0;
     this.shotT = 0;
     this.cross = null;
+    this.titleCrossT = -1;
     this.finished = false;
     this.natural = false;
     this.ambientStarted = false;
@@ -98,11 +99,11 @@ export class CinematicIntroScene extends Scene {
     this.unsubs = [];
 
     this.paperCanvas = makeCanvas();
-    this.briefCanvas = makeCanvas();
     this.paperCtx = this.paperCanvas.getContext('2d');
-    this.briefCtx = this.briefCanvas.getContext('2d');
+    // 报纸画在离屏 canvas 上，主画面的位图字体管不到它；这里单独接管，
+    // 否则头版文字会带灰度抗锯齿，放大后看不清。
+    if (fonts) installBitmapText(this.paperCtx, fonts);
     this.paperFrame = -1;
-    this.briefFrame = -1;
   }
 
   onEnter() {
@@ -119,6 +120,7 @@ export class CinematicIntroScene extends Scene {
     for (const off of this.unsubs) off();
     this.unsubs = [];
     this.sfx.stopAmbient();
+    this.sfx.stopFire();
     this.voice?.stop();
   }
 
@@ -139,6 +141,11 @@ export class CinematicIntroScene extends Scene {
     }
 
     if (this.phase !== 'shot' || !this.shot) return;
+
+    // 标题城景 → 第一段战壕：不是硬切，也不是从黑里出来，而是城市慢慢化掉。
+    if (this.shotIndex === 0 && this.titleCrossT >= 0 && this.titleCrossT < TITLE_CROSS) {
+      this.titleCrossT = Math.min(TITLE_CROSS, this.titleCrossT + dt);
+    }
 
     const prev = this.shotT;
     this.shotT += dt;
@@ -232,19 +239,24 @@ export class CinematicIntroScene extends Scene {
         hit(7.3, () => this.sfx.artillery());
         break;
       case 'brief':
-        hit(0.4, () => this.sfx.paper());
-        hit(1.2, () => this.sfx.step('metal'));
-        hit(5.0, () => this.sfx.ring());
+        hit(0.4, () => this.sfx.artillery());
+        hit(1.8, () => this.sfx.truck());
+        hit(4.9, () => this.sfx.artillery());
         break;
       case 'office':
+        // 电话在桌上，但这几秒不响；响声留给转场后的案头。
         hit(0.1, () => this.sfx.click(900));
-        hit(1.4, () => this.sfx.ring());
-        hit(4.4, () => this.sfx.ring());
-        hit(7.3, () => this.sfx.ring());
         break;
       default:
         break;
     }
+  }
+
+  /** 只有看得到火的镜头（北线、炮位）才开燃烧声。 */
+  #syncFire() {
+    const key = this.shot?.key;
+    if (key === 'rail' || key === 'brief') this.sfx.startFire();
+    else this.sfx.stopFire();
   }
 
   begin() {
@@ -254,6 +266,7 @@ export class CinematicIntroScene extends Scene {
     this.phase = 'shot';
     this.shotIndex = 0;
     this.shotT = 0;
+    this.titleCrossT = 0;
     this.voiceIndex = -1;
     this.blipLine = null;
     this.blipAt = -1;
@@ -307,6 +320,7 @@ export class CinematicIntroScene extends Scene {
     this.blipLine = null;
     this.blipAt = -1;
     this.voice?.stop();
+    this.#syncFire();
 
     if (this.shotIndex >= SHOTS.length) {
       this.finish(natural);
@@ -315,7 +329,6 @@ export class CinematicIntroScene extends Scene {
 
     this.cross = { fromIndex, fromT, t: 0 };
     if (this.shot?.key === 'press') this.sfx.paper();
-    if (this.shot?.key === 'brief') this.sfx.paper();
   }
 
   skip() {
@@ -356,16 +369,22 @@ export class CinematicIntroScene extends Scene {
         ctx.restore();
       }
 
+      // 开局：标题里的城景化成第一段战壕。
+      if (this.shotIndex === 0 && this.titleCrossT >= 0 && this.titleCrossT < TITLE_CROSS) {
+        const p = clamp(this.titleCrossT / TITLE_CROSS, 0, 1);
+        const a = 1 - p * p * (3 - 2 * p);
+        ctx.save();
+        ctx.globalAlpha = a;
+        this.#drawCity(ctx, this.t, false);
+        ctx.restore();
+      }
+
       drawLetterbox(ctx, 25);
       this.#drawDialogue(ctx, this.shot, this.shotT);
       // 操作提示和章节都放在上黑边，不压画面
       const hint = 0.32 + Math.sin(this.shotT * 1.6) * 0.06;
       text(ctx, '点击继续 · Esc 跳过', 466, 6, `rgba(205,216,220,${hint})`, FONT_12, 'right');
 
-      if (this.shotIndex === 0 && this.shotT < 0.8) {
-        ctx.fillStyle = `rgba(2,4,7,${1 - this.shotT / 0.8})`;
-        ctx.fillRect(0, 0, 480, 270);
-      }
       return;
     }
 
@@ -467,14 +486,16 @@ export class CinematicIntroScene extends Scene {
     drawFlag(ctx, 423, 72, a, { w: 22, h: 11, dir: -1, alpha: 0.92 });
 
     // 底部的巡逻：两个人，一盏灯，从雪地里走过去
+    // 他们在画面最前景，比例要压过中景那个孤兵，不能缩成两个小点。
     for (let i = 0; i < 2; i += 1) {
-      const px = 26 + ((a * 4.6 + i * 18) % 392);
-      drawSoldier(ctx, px, 244, a, {
-        scale: 0.58,
+      const px = 26 + ((a * 8.0 + i * 34) % 392);
+      drawSoldier(ctx, px, 238, a, {
+        scale: 1.32,
         dir: 1,
-        phase: a * 3.1 + i * 1.4,
+        phase: (px / (2 * 7.6 * 1.32)) * Math.PI * 2,
         lantern: i === 0,
         rifle: true,
+        coat: i === 0 ? '#101820' : '#0a1218',
       });
     }
 
@@ -498,8 +519,8 @@ export class CinematicIntroScene extends Scene {
       ctx.fillRect(128, 56, 224, 1);
       ctx.fillRect(128, 166, 224, 1);
 
-      spaced(ctx, '北岭', 240, 66, 26, 9, '#e8dfc8');
-      text(ctx, 'D-30 · 05:40 · 距解冻 30 天', 240, 102, '#c9a05a', FONT_12, 'center');
+      spaced(ctx, '北岭', 240, 66, 24, 9, '#e8dfc8');
+      text(ctx, '第 1 天 · 05:40 · 围城第 17 天 · 距解冻 14 天', 240, 102, '#c9a05a', FONT_12, 'center');
       ctx.fillStyle = 'rgba(223, 162, 60, 0.30)';
       ctx.fillRect(164, 120, 152, 1);
 
@@ -568,10 +589,18 @@ export class CinematicIntroScene extends Scene {
     const cool = 0.06 + Math.sin(t * 2.2) * 0.015;
     glow(ctx, 240, 72, 42, '150, 196, 190', cool);
 
-    // 一名勤务兵从长厅尽头横穿过去；不抢戏，只让这地方还有人走动
-    const walkX = -10 + ((t * 14 + 240) % 500);
-    drawSoldier(ctx, walkX, 176, t, {
-      scale: 0.42, dir: 1, phase: t * 2.6, alpha: 0.55, rifle: false, coat: '#04080a',
+    // 一名勤务兵沿着中间过道往镜头走：脚踩在地板上，不横穿病床。
+    const walkP = (t * 0.045) % 1;
+    const walkY = 181 + walkP * 54;
+    const walkScale = 0.55 + walkP * 0.35;
+    drawSoldier(ctx, 240 + Math.sin(t * 0.7) * 3, walkY, t, {
+      scale: walkScale,
+      dir: 1,
+      phase: t * 3.4,
+      alpha: 0.66,
+      rifle: false,
+      role: 'orderly',
+      coat: '#04080a',
     });
 
     // 地板上的尘雾
@@ -590,9 +619,10 @@ export class CinematicIntroScene extends Scene {
    * @param {'wide'|'close'|'end'} mode
    */
   #drawTrench(ctx, t, mode) {
-    const img = this.images.trench;
     const close = mode === 'close';
     const ending = mode === 'end';
+    // 结尾换一张新底片：雪坡战壕里的三人，不再复用开场那张脸。
+    const img = ending ? (this.images.trenchBattle ?? this.images.trench) : this.images.trench;
     const dur = this.shot?.dur ?? 12;
 
     const push = ending
@@ -602,7 +632,7 @@ export class CinematicIntroScene extends Scene {
         : 1.02 + Math.min(0.045, t * 0.0035);
     const panX = close ? -(t / dur) * 14 : ending ? -4 : 0;
     const panY = close ? -5 : ending ? -2 : 1;
-    const shake = ending && t > 7.2 && t < 7.8 ? Math.sin(t * 90) * 1.7 : 0;
+    const shake = ending && t > 7.12 && t < 7.62 ? Math.sin(t * 100) * 2.4 : 0;
 
     ctx.save();
     ctx.translate(shake, shake * 0.4);
@@ -612,13 +642,16 @@ export class CinematicIntroScene extends Scene {
     // 冷色压一层，压掉像素化后的杂色
     ctx.fillStyle = 'rgba(4, 10, 16, 0.20)';
     ctx.fillRect(0, 0, 480, 270);
-    // 背景里的第三个人压成剪影，让两张脸成为唯一的焦点
-    const back = ctx.createRadialGradient(240, 128, 8, 240, 128, 66);
-    back.addColorStop(0, 'rgba(3, 7, 11, 0.86)');
-    back.addColorStop(0.5, 'rgba(3, 7, 11, 0.56)');
-    back.addColorStop(1, 'rgba(3, 7, 11, 0)');
-    ctx.fillStyle = back;
-    ctx.fillRect(164, 54, 152, 158);
+    // 开场/近景把背景里的第三个人压成剪影，让两张脸成为唯一的焦点。
+    // 结尾的新底片是三人全景，不再压暗，否则会把右边的兵抹掉。
+    if (!ending) {
+      const back = ctx.createRadialGradient(240, 128, 8, 240, 128, 66);
+      back.addColorStop(0, 'rgba(3, 7, 11, 0.86)');
+      back.addColorStop(0.5, 'rgba(3, 7, 11, 0.56)');
+      back.addColorStop(1, 'rgba(3, 7, 11, 0)');
+      ctx.fillStyle = back;
+      ctx.fillRect(164, 54, 152, 158);
+    }
 
     // 远处炮火：不密，只是让他们身后的天一直在亮
     drawDistantFlash(ctx, t, 384, 62, 5.1);
@@ -629,25 +662,49 @@ export class CinematicIntroScene extends Scene {
     glow(ctx, 252, 226, 72, '255, 138, 52', 0.055 * ember);
     drawEmbers(ctx, t, 252, 224);
 
-    // 嘴边的哈气。坐标按底片的脸校准；近景推大后跟着换。
-    const leftMouth = close ? [200, 99] : [207, 108];
-    const rightMouth = close ? [298, 102] : [294, 111];
-    drawBreath(ctx, t, leftMouth[0], leftMouth[1], 0.05, 1);
-    drawBreath(ctx, t, rightMouth[0], rightMouth[1], 0.47, -1);
-    drawCigarette(ctx, t, rightMouth[0] - 5, rightMouth[1] + 1, close ? 1 : 0.9);
-
-    // 沙袋、壕壁、靠在壕沿上的步枪
-    drawTrenchForeground(ctx, t, { alpha: ending ? 0.95 : 1 });
+    // 嘴边的哈气。坐标按开场底片的脸校准；结尾换了新底片，不再套用。
+    if (!ending) {
+      const leftMouth = close ? [200, 99] : [207, 108];
+      const rightMouth = close ? [298, 102] : [294, 111];
+      drawBreath(ctx, t, leftMouth[0], leftMouth[1], 0.05, 1);
+      drawBreath(ctx, t, rightMouth[0], rightMouth[1], 0.47, -1);
+      drawCigarette(ctx, t, rightMouth[0] - 5, rightMouth[1] + 1, close ? 1 : 0.9);
+      // 沙袋、壕壁、靠在壕沿上的步枪
+      drawTrenchForeground(ctx, t, { alpha: 1 });
+    }
 
     drawSnow(ctx, t, ending ? 1.15 : close ? 0.8 : 0.9);
 
-    // 结尾：说完“炮。别抬头。”之后才落炮
-    if (ending && t > 7.05 && t < 7.6) {
-      const q = 1 - Math.abs(t - 7.3) / 0.22;
+    // 结尾：说完“炮。别抬头。”之后才落炮。新底片本身没有爆炸，
+    // 光、震动和火星都在这里补，落点放在画面右侧的雪坡。
+    if (ending && t > 6.9 && t < 8.15) {
+      const q = clamp(1 - Math.abs(t - 7.3) / 0.34, 0, 1);
+      const halo = clamp(1 - Math.abs(t - 7.3) / 0.8, 0, 1);
+      const core = clamp(1 - Math.abs(t - 7.3) / 0.18, 0, 1);
+      if (halo > 0) {
+        glow(ctx, 372, 142, 190, '255, 146, 68', 0.48 * halo);
+        glow(ctx, 318, 174, 250, '255, 196, 128', 0.16 * halo);
+        const fire = ctx.createRadialGradient(470, 120, 6, 470, 120, 230);
+        fire.addColorStop(0, `rgba(255, 224, 170, ${0.62 * halo})`);
+        fire.addColorStop(0.35, `rgba(255, 158, 82, ${0.28 * halo})`);
+        fire.addColorStop(1, 'rgba(255, 120, 50, 0)');
+        ctx.fillStyle = fire;
+        ctx.fillRect(240, 0, 240, 270);
+      }
+      if (core > 0) {
+        // 落点核心：画面右侧雪坡上的一团白热光
+        const hit = ctx.createRadialGradient(428, 152, 2, 428, 152, 120);
+        hit.addColorStop(0, `rgba(255, 252, 226, ${0.88 * core})`);
+        hit.addColorStop(0.18, `rgba(255, 214, 140, ${0.62 * core})`);
+        hit.addColorStop(0.55, `rgba(255, 132, 52, ${0.24 * core})`);
+        hit.addColorStop(1, 'rgba(255, 90, 30, 0)');
+        ctx.fillStyle = hit;
+        ctx.fillRect(308, 32, 172, 230);
+      }
       if (q > 0) {
-        ctx.fillStyle = `rgba(255, 176, 96, ${0.14 * q})`;
+        ctx.fillStyle = `rgba(255, 186, 112, ${0.42 * q})`;
         ctx.fillRect(0, 0, 480, 270);
-        ctx.fillStyle = `rgba(255, 236, 208, ${0.08 * q})`;
+        ctx.fillStyle = `rgba(255, 246, 224, ${0.24 * q})`;
         ctx.fillRect(0, 0, 480, 270);
       }
     }
@@ -689,7 +746,8 @@ export class CinematicIntroScene extends Scene {
       ctx.rotate(-0.035 + p * 0.012 + Math.sin(t * 2.3) * 0.004);
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
       ctx.fillRect(-w / 2 + 7, -h / 2 + 9, w, h);
-      ctx.imageSmoothingEnabled = true;
+      // 报纸是像素画，关掉平滑，头版字才不会糊成一团灰边。
+      ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.paperCanvas, 68, 52, 320, 196, -w / 2, -h / 2, w, h);
       // 纸边压暗
       ctx.strokeStyle = 'rgba(50, 38, 24, 0.55)';
@@ -738,12 +796,12 @@ export class CinematicIntroScene extends Scene {
     // 一列兵从南门出发。底图里的人站着，这一列必须真的走。
     drawMarchingColumn(ctx, t, {
       x0: 420,
-      y: 244,
+      y: 238,
       count: 5,
       dir: -1,
       speed: 22,
-      spacing: 26,
-      scale: 0.92,
+      spacing: 30,
+      scale: 1.18,
       startAt: 0.8,
       lantern: true,
     });
@@ -816,8 +874,8 @@ export class CinematicIntroScene extends Scene {
 
     // 沿铁轨往回走的人：车停了，人还在动
     drawMarchingColumn(ctx, t, {
-      x0: 476, y: 246, count: 3, dir: -1, speed: 17,
-      spacing: 19, scale: 0.7, startAt: 0.7, lantern: true,
+      x0: 476, y: 238, count: 3, dir: -1, speed: 17,
+      spacing: 26, scale: 1.05, startAt: 0.7, lantern: true,
     });
 
     drawVignette(ctx, 0.6);
@@ -833,54 +891,28 @@ export class CinematicIntroScene extends Scene {
     ctx.scale(1.01 + p * 0.025, 1.01 + p * 0.025);
     ctx.translate(-240, -135);
     drawMapShot(ctx, t);
-    drawMapMoves(ctx, t);
     ctx.restore();
   }
 
-  /** 桌面通报：把文件叠在办公室静帧上。 @param {CanvasRenderingContext2D} ctx */
+  /**
+   * 炮位余火：替代原来那张密不透风的情况通报。
+   * 只留一张夜空、一堆火、几个走过的兵，不给观众做视觉搜索。
+   * @param {CanvasRenderingContext2D} ctx
+   */
   #drawBrief(ctx, t) {
-    const img = this.images.office;
-    if (img) drawCover(ctx, img, { zoom: 1.18, panY: -4, panX: 0 });
-    else { ctx.fillStyle = '#120b07'; ctx.fillRect(0, 0, 480, 270); }
-    // 压暗背景，让文件成为主角
-    ctx.fillStyle = 'rgba(5, 6, 7, 0.58)';
+    const img = this.images.gunsNight;
+    if (img) drawCover(ctx, img, { zoom: 1.02 + Math.min(0.045, t * 0.006), panX: -2, panY: -1 });
+    else { ctx.fillStyle = '#05090d'; ctx.fillRect(0, 0, 480, 270); }
+
+    // 冷色压一层，只把中间的火留亮
+    ctx.fillStyle = 'rgba(3, 8, 12, 0.20)';
     ctx.fillRect(0, 0, 480, 270);
-    const lampFlicker = 0.88 + Math.sin(t * 8.7) * 0.04 + Math.sin(t * 3.1) * 0.03;
-    glow(ctx, 86, 8, 230, '255, 190, 105', 0.12 * lampFlicker);
 
-    // 通报每帧重画：铅笔和手必须真的在纸上走
-    const frame = Math.floor(t * 30);
-    if (this.briefCtx && frame !== this.briefFrame) {
-      this.briefFrame = frame;
-      drawBriefShot(this.briefCtx, t);
-    }
-
-    const p = ease(clamp((t - 0.5) / 1.8, 0, 1));
-    const scale = lerp(0.88, 0.98, p);
-    const w = 360 * scale;
-    const h = 214 * scale;
-    const cy = lerp(170, 138, p) + Math.sin(t * 1.6) * 0.5;
-    ctx.save();
-    ctx.translate(248, cy);
-    ctx.rotate(-0.018 + Math.sin(t * 2.0) * 0.003);
-    ctx.fillStyle = 'rgba(0,0,0,0.58)';
-    ctx.fillRect(-w / 2 + 6, -h / 2 + 7, w, h);
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.briefCanvas, 68, 31, 360, 214, -w / 2, -h / 2, w, h);
-    ctx.strokeStyle = 'rgba(66, 51, 33, 0.55)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(-w / 2, -h / 2, w, h);
-    ctx.restore();
-
-    // 电话的红灯从画面右下角透进来
-    const alert = clamp((t - 4.6) / 0.8, 0, 1);
-    if (alert > 0) {
-      const pulse = 0.55 + Math.sin(t * 16) * 0.35;
-      glow(ctx, 440, 222, 44, '211, 64, 46', 0.16 * alert * pulse);
-      ctx.fillStyle = `rgba(211,64,46,${0.7 * alert * pulse})`;
-      ctx.fillRect(440, 220, 2, 2);
-    }
-    drawVignette(ctx, 0.58);
+    const flick = 0.78 + Math.sin(t * 7.1) * 0.12 + Math.sin(t * 12.7 + 1.7) * 0.06;
+    glow(ctx, 206, 104, 150, '255, 150, 70', 0.10 * flick);
+    drawEmbers(ctx, t, 212, 142);
+    drawSnow(ctx, t, 0.62);
+    drawVignette(ctx, 0.62);
     drawFilmGrain(ctx, t);
   }
 
@@ -895,7 +927,8 @@ export class CinematicIntroScene extends Scene {
 
     ctx.save();
     ctx.globalAlpha *= inP;
-    drawOffice(ctx, t, { lampOn: true, ringing: true });
+    // 电话在桌上，但先不响；让观众先安静地落到这间屋子里。
+    drawOffice(ctx, t, { lampOn: true });
     ctx.restore();
 
     // 最后 1 秒把电影层淡出，只留下游戏本体办公室，交接不跳
@@ -924,20 +957,6 @@ export class CinematicIntroScene extends Scene {
     // 身份卡：不抢电话和台灯，放在桌面右下
     const cardP = ease(clamp((t - 2.2) / 1.2, 0, 1)) * endFade;
     if (cardP > 0) drawNameCard(ctx, cardP);
-
-    // 电话铃声的弧线
-    const alert = clamp((t - 1.1) / 0.7, 0, 1) * endFade;
-    if (alert > 0) {
-      const pulse = 0.55 + Math.sin(t * 16) * 0.35;
-      glow(ctx, 129, 204, 34, '221, 68, 48', 0.10 * alert * pulse);
-      ctx.strokeStyle = `rgba(221, 95, 70, ${0.12 * alert * pulse})`;
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 2; i += 1) {
-        ctx.beginPath();
-        ctx.arc(129, 200, 16 + i * 9, -2.55, -0.65);
-        ctx.stroke();
-      }
-    }
   }
 
   /**
@@ -1052,6 +1071,7 @@ export class CinematicIntroScene extends Scene {
         this.cross = null;
         this.voiceIndex = -1;
         this.voice?.stop();
+        this.#syncFire();
         return true;
       },
       snapshot: () => this.snapshot(),
@@ -1075,6 +1095,7 @@ const SHOTS = [
 ];
 
 const CROSS = 1.0;
+const TITLE_CROSS = 0.8;
 
 const CHAPTERS = {
   trench: '序 · 战壕',
@@ -1087,7 +1108,7 @@ const CHAPTERS = {
   rail: '六 · 北线',
   map: '七 · 沙盘',
   trenchEnd: '八 · 换岗',
-  brief: '九 · 通报',
+  brief: '九 · 炮位',
   office: '十 · 电话',
 };
 
@@ -1141,7 +1162,7 @@ function spaced(ctx, value, cx, y, size, gap, color) {
 
 /**
  * 盖在头版上的“准印”。从上方压下、停住、抬起，红章留在纸上。
- * 坐标系是纸张局部坐标：x ∈ [-w/2, w/2]，y ∈ [-h/2, h/2]。
+ * 坐标系是纸张局部坐标：x 在 [-w/2, w/2]，y 在 [-h/2, h/2]。
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} t
  * @param {number} w
@@ -1156,7 +1177,7 @@ function drawPressStamp(ctx, t, w, h) {
   const y = t < 4.25
     ? lerp(-74, targetY, ease(down))
     : lerp(targetY, -86, ease(up));
-  if (up >= 1) return;
+  // 不要在这里 return：印章抬起后，纸上那枚红印必须继续留在版面上。
   const shake = t > 3.52 && t < 3.76 ? Math.sin(t * 92) * 1.4 : 0;
 
   // 先盖章，再把印章压在上面；抬起时红章才完整露出来
