@@ -152,8 +152,9 @@ python tools/build-font-atlas.py
 - 服务端根据玩家前几天的选择提前生成敌军动向和特殊事件。
 - 浏览器只拿生成结果，不接触模型密钥；密钥只放服务端 `.env` 或环境变量。
 
-## 许可与致谢
+## 许可与鸣谢
 
 - **代码**：MIT，见 [LICENSE](LICENSE)。
+- **音乐支持**：感谢我的队友——李同学给予我的音乐艺术支持和珍贵修改意见。
 - **字体与位图图集**：Fusion Pixel Font，SIL Open Font License 1.1；图集由该字体生成，同样按 OFL-1.1 使用。许可证见 [assets/fonts/OFL-FusionPixel.txt](assets/fonts/OFL-FusionPixel.txt)。
 - **静帧素材**：由 Pollinations（Flux）生成本项目素材，经离线像素化处理。

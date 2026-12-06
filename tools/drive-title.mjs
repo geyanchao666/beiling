@@ -163,11 +163,6 @@ try {
   check('unmute before start', s.settings.muted === false, JSON.stringify(s.settings));
   await key('Escape', 'Escape', 27);
 
-  await run('window.__title.openCredits()');
-  await sleep(300);
-  await shot('title-credits.png');
-  await run('window.__title.closeOverlay()');
-
   await click(120, 158);
   s = await titleSnapshot();
   check('start pressed', s.started === true, JSON.stringify(s));
