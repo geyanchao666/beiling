@@ -107,8 +107,8 @@ export class Sfx {
   startFire() { return this.#startSampleLoop('fire', 0.45, 1.0); }
   stopFire() { this.#stopSampleLoop('fire', 0.8); }
 
-  /** 背景音乐：解锁后一直循环，不随镜头停。每帧调用也安全。 */
-  startMusic() { return this.#startSampleLoop('music', 0.38, 2.5); }
+  /** 背景音乐：解锁后一直循环，不随镜头停。默认给足音量，设置里仍可调小。 */
+  startMusic() { return this.#startSampleLoop('music', 0.9, 2.5); }
   stopMusic() { this.#stopSampleLoop('music', 1.2); }
 
   #ctx() {

@@ -18,7 +18,7 @@ export class TextBlip {
   sfxBus = null;
   muted = false;
   /** 0..1；标题页设置会写进这里，解锁后立即生效。 */
-  volumes = { master: 0.7, music: 0.7, sfx: 0.8 };
+  volumes = { master: 0.7, music: 1, sfx: 0.8 };
   /** 已经真正发声的次数，供无头测试判断字幕有没有出哔声。 */
   blipCount = 0;
 
@@ -53,8 +53,9 @@ export class TextBlip {
   /** 音乐/音效走独立总线，主音量再统一压一层。 */
   applyVolumes() {
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.60 * this.volumes.master;
-    // 音乐单独抬一档：默认值就能听清，设置里的滑块仍可继续调小/调大。
-    if (this.musicBus) this.musicBus.gain.value = Math.min(1, this.volumes.music * 1.35);
+    // 音乐总线只做线性衰减；BGM 底增益在 Sfx.startMusic 里给足，
+    // 这样滑杆从 100% 往下调时每一档都听得出变化。
+    if (this.musicBus) this.musicBus.gain.value = this.volumes.music;
     if (this.sfxBus) this.sfxBus.gain.value = this.volumes.sfx;
   }
 

@@ -99,7 +99,7 @@ try {
     return s?.phase === 'menu' ? s : null;
   }, 'title menu');
   check('title boots into menu', menu.phase === 'menu' && menu.menu.length === 3, JSON.stringify(menu));
-  check('default settings', menu.settings.master === 0.7 && menu.settings.music === 0.7 && menu.settings.sfx === 0.8 && menu.settings.muted === false, JSON.stringify(menu.settings));
+  check('default settings', menu.settings.master === 0.7 && menu.settings.music === 1 && menu.settings.sfx === 0.8 && menu.settings.muted === false, JSON.stringify(menu.settings));
   check('title-bg loaded', await run("window.__consequenceImages.includes('title-bg')"));
   const endingKeys = await run("['mutiny','truth','autonomy','evac','hold','east','silence'].map((x) => window.__consequenceImages.includes('ending-' + x))");
   check('all ending stills loaded', endingKeys.every(Boolean), JSON.stringify(endingKeys));
@@ -123,7 +123,8 @@ try {
   await key('ArrowDown', 'ArrowDown', 40);
   await key('ArrowLeft', 'ArrowLeft', 37);
   s = await titleSnapshot();
-  check('music volume down', s.settings.music === 0.6, JSON.stringify(s.settings));
+  check('music volume down', s.settings.music === 0.9, JSON.stringify(s.settings));
+  check('music volume applied', await run('window.__audio.volumes.music === 0.9'));
 
   await key('ArrowDown', 'ArrowDown', 40);
   await key('ArrowLeft', 'ArrowLeft', 37);
@@ -138,7 +139,7 @@ try {
   await shot('title-settings.png');
 
   const stored = await run("JSON.parse(localStorage.getItem('beiling.settings.v1') || 'null')");
-  check('settings persisted', stored?.master === 0.5 && stored?.music === 0.6 && stored?.sfx === 0.7 && stored?.muted === true, JSON.stringify(stored));
+  check('settings persisted', stored?.master === 0.5 && stored?.music === 0.9 && stored?.sfx === 0.7 && stored?.muted === true, JSON.stringify(stored));
 
   await key('Escape', 'Escape', 27);
   s = await titleSnapshot();
@@ -150,7 +151,7 @@ try {
     const x = await titleSnapshot();
     return x?.phase === 'menu' ? x : null;
   }, 'title after reload');
-  check('settings survive reload', s.settings.master === 0.5 && s.settings.music === 0.6 && s.settings.sfx === 0.7 && s.settings.muted === true, JSON.stringify(s.settings));
+  check('settings survive reload', s.settings.master === 0.5 && s.settings.music === 0.9 && s.settings.sfx === 0.7 && s.settings.muted === true, JSON.stringify(s.settings));
 
   await click(120, 185);
   await waitFor(async () => (await titleSnapshot())?.overlay === 'settings', 'settings again');
@@ -161,6 +162,11 @@ try {
   s = await titleSnapshot();
   check('unmute before start', s.settings.muted === false, JSON.stringify(s.settings));
   await key('Escape', 'Escape', 27);
+
+  await run('window.__title.openCredits()');
+  await sleep(300);
+  await shot('title-credits.png');
+  await run('window.__title.closeOverlay()');
 
   await click(120, 158);
   s = await titleSnapshot();

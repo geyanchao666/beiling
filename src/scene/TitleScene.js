@@ -419,6 +419,11 @@ export class TitleScene extends Scene {
     }
 
     ctx.fillStyle = 'rgba(215, 160, 82, 0.82)';
+    ctx.fillText('鸣谢', x + 16, y + 132);
+    ctx.fillStyle = 'rgba(232, 223, 200, 0.74)';
+    ctx.fillText('感谢我的队友对我提供的音乐支持', x + 16, y + 148);
+
+    ctx.fillStyle = 'rgba(215, 160, 82, 0.82)';
     ctx.fillText('我们队 · 想象与 AIGC 创作', x + 16, y + h - 34);
     ctx.fillStyle = 'rgba(232, 223, 200, 0.40)';
     ctx.fillText('点击 / Enter / Esc 返回', x + 16, y + h - 20);

@@ -4,7 +4,7 @@ const KEY = 'beiling.settings.v1';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   master: 0.7,
-  music: 0.7,
+  music: 1,
   sfx: 0.8,
   muted: false,
 });
