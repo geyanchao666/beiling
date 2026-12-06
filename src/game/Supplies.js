@@ -44,11 +44,11 @@ export const SUPPLY_REGIONS = [
     weight: { food: 0.55, coal: 0.45, ammo: 0 },
     stats: { trust: 3, order: 1 },
     factions: { relief: 3, workers: 1 },
-    x: 56,
-    y: 96,
-    w: 86,
-    h: 58,
-    blurb: '走廊、手术室、产房',
+    x: 48,
+    y: 136,
+    w: 120,
+    h: 62,
+    blurb: '走廊、产房',
   },
   {
     id: 'streets',
@@ -59,11 +59,11 @@ export const SUPPLY_REGIONS = [
     weight: { food: 0.65, coal: 0.35, ammo: 0 },
     stats: { trust: 3, order: 3 },
     factions: { workers: 2, council: 1 },
-    x: 178,
-    y: 146,
-    w: 104,
-    h: 54,
-    blurb: '配给队、桥下、钟楼',
+    x: 170,
+    y: 140,
+    w: 120,
+    h: 60,
+    blurb: '配给、桥下',
   },
   {
     id: 'front',
@@ -74,11 +74,11 @@ export const SUPPLY_REGIONS = [
     weight: { food: 0.2, coal: 0.2, ammo: 0.6 },
     stats: { order: 4, supply: 1 },
     factions: { garrison: 4 },
-    x: 318,
-    y: 48,
-    w: 92,
-    h: 62,
-    blurb: '南门、城墙、炮位',
+    x: 310,
+    y: 58,
+    w: 120,
+    h: 64,
+    blurb: '南门、炮位',
   },
   {
     id: 'city',
@@ -89,11 +89,11 @@ export const SUPPLY_REGIONS = [
     weight: { food: 0.2, coal: 0.5, ammo: 0.3 },
     stats: { supply: 3, order: 2 },
     factions: { capital: 2, council: 2 },
-    x: 196,
-    y: 52,
-    w: 104,
-    h: 56,
-    blurb: '水泵、调车场、粮库',
+    x: 180,
+    y: 60,
+    w: 120,
+    h: 62,
+    blurb: '水泵、粮库',
   },
 ];
 
@@ -368,10 +368,10 @@ export function feedbackLines(result) {
       const tail = region.id === 'hospital'
         ? '走廊的灯提前灭了。'
         : region.id === 'streets'
-          ? '配给队还没散，后面的人开始往前挤。'
+          ? '配给队开始往前挤。'
           : region.id === 'front'
-            ? '秦戍把炮表往回收了一格。'
-            : '水泵房的电压掉了一档。';
+            ? '秦戍把炮表收回一格。'
+            : '水泵电压掉了一档。';
       return `${region.shortLabel}少 ${region.short} 份。${tail}`;
     }
     const extra = region.extra > 0 ? `还多出 ${region.extra} 份。` : '够用到明天。';
@@ -380,7 +380,7 @@ export function feedbackLines(result) {
       : region.id === 'streets'
         ? '队伍没有乱。'
         : region.id === 'front'
-          ? '南门的炮位没有空。'
+          ? '南门炮位没有空。'
           : '水泵和调车场都转着。';
     return `${region.shortLabel}：${extra}${tail}`;
   });
@@ -464,9 +464,9 @@ export function regionBrief(state, regionId) {
       kicker: '走廊、手术室、产房',
       image: region.image,
       lines: [
-        `走廊里还有 ${beds} 个伤员。今天能发 ${issue.food} 份粮、${issue.coal} 份煤。`,
-        `医院至少要 ${need.food} 份粮、${need.coal} 份煤。少一份，炉子就早灭一小时。`,
-        `${prevLine}${prev && prev.coal >= need.coal ? '烟囱冒到后半夜。' : prev ? '后半夜，走廊里有人咳到天亮。' : ''}`,
+        `走廊里还有 ${beds} 个伤员。今天粮 ${issue.food}、煤 ${issue.coal} 份。`,
+        `医院至少要粮 ${need.food}、煤 ${need.coal} 份。少一份，炉子早灭。`,
+        `${prevLine}${prev && prev.coal >= need.coal ? '烟囱冒到后半夜。' : prev ? '后半夜有人咳到天亮。' : ''}`,
       ],
     };
   }
@@ -478,7 +478,7 @@ export function regionBrief(state, regionId) {
       image: region.image,
       lines: [
         `配给队从桥下排到钟楼。今天可发 ${issue.food} 份粮。`,
-        `街道至少要 ${need.food} 份粮、${need.coal} 份煤。粮少一份，队伍就长一条街。`,
+        `街道至少要粮 ${need.food}、煤 ${need.coal} 份。少一份，队伍长一条街。`,
         `信任 ${stats.trust ?? 50} / 秩序 ${stats.order ?? 50}。${(stats.trust ?? 50) < 35 ? '有人在传“城要弃了”。' : '队伍还没散。'}`,
       ],
     };
@@ -491,8 +491,8 @@ export function regionBrief(state, regionId) {
       kicker: '南门、城墙、炮位',
       image: region.image,
       lines: [
-        `南门 ${distance ?? '—'} 公里外是敌军。弹药账上还有 ${state.ammoDays ?? 0} 天。`,
-        `今天能发 ${issue.ammo} 份弹。前线至少要 ${need.ammo} 份；少一份，秦戍就得把炮表往回收。`,
+        `南门 ${distance ?? '—'} 公里外是敌军。弹药还剩 ${state.ammoDays ?? 0} 天。`,
+        `今天能发 ${issue.ammo} 份弹。前线至少要 ${need.ammo} 份。`,
         `${prevLine}${prev && prev.ammo >= need.ammo ? '夜里炮声没有停。' : prev ? '有人把最后两发压进弹夹。' : '秦戍在等今天的签条。'}`,
       ],
     };
@@ -503,9 +503,9 @@ export function regionBrief(state, regionId) {
     kicker: '水泵、调车场、粮库',
     image: region.image,
     lines: [
-      `水泵房、调车场、粮库都靠这张图调度。今天可发 ${issue.coal} 份煤。`,
-      `城邦运转至少要 ${need.coal} 份煤、${need.ammo} 份弹。`,
-      `物资 ${stats.supply ?? 50} / 首都 ${factions.capital ?? 50}。${(stats.supply ?? 50) < 35 ? '仓库的灯已经不敢全开。' : '至少今晚，水还能抽上来。'}${prev ? ` ${prevLine}` : ''}`,
+      `水泵房、调车场、粮库都靠这张图。今天煤 ${issue.coal} 份。`,
+      `城邦运转至少要煤 ${need.coal}、弹 ${need.ammo} 份。`,
+      `物资 ${stats.supply ?? 50} / 首都 ${factions.capital ?? 50}。${(stats.supply ?? 50) < 35 ? '仓库的灯已经不敢全开。' : '至少今晚，水还能抽上来。'}`,
     ],
   };
 }

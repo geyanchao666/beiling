@@ -111,14 +111,14 @@ try {
   await shot('supply-map.png');
 
   // 点医院，进入地区推镜。
-  await click(100, 120);
+  await click(100, 160);
   let s = await waitFor(async () => {
     const x = await supplySnapshot();
     return x?.view === 'region' ? x : null;
   }, 'hospital region');
   check('click hospital opens region view', s.region?.id === 'hospital', JSON.stringify(s.region));
   check('region has three situation lines', s.region?.lines.length === 3, JSON.stringify(s.region));
-  check('region line mentions today issue', /今天能发/.test(s.region?.lines[0] ?? ''), JSON.stringify(s.region));
+  check('region line mentions today issue', /今天粮/.test(s.region?.lines[0] ?? ''), JSON.stringify(s.region));
   await shot('supply-region-hospital.png');
 
   // 三句之后回地图。
@@ -150,7 +150,7 @@ try {
   check('preview penalizes front', (s.preview?.factions.garrison ?? 0) < 0, JSON.stringify(s.preview));
 
   // 签发。
-  await click(397, 243);
+  await click(397, 257);
   s = await waitFor(async () => {
     const x = await supplySnapshot();
     return x?.view === 'feedback' ? x : null;
@@ -168,7 +168,7 @@ try {
   check('allocation total recorded', game.allocationTotals?.days === 1, JSON.stringify(game.allocationTotals));
 
   // 回执之后回到军情图，再进日循环。
-  await click(385, 227);
+  await click(385, 243);
   await waitFor(async () => {
     const x = await mapSnapshot();
     return x && x.supply && !x.supply.visible ? x : null;

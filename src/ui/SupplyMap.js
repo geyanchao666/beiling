@@ -21,9 +21,7 @@ import { drawCover, drawFilmGrain, drawSnow, drawVignette } from '../art/Cinemat
 import { wrapText } from './text.js';
 
 const FONT_24 = '24px "Fusion Pixel 12px Monospaced SC", monospace';
-const FONT_16 = '16px "Fusion Pixel 12px Monospaced SC", monospace';
 const FONT_12 = '12px "Fusion Pixel 12px Monospaced SC", monospace';
-const FONT_8 = '8px "Fusion Pixel 8px Monospaced SC", monospace';
 
 const INK = '#211b12';
 const INK_SOFT = 'rgba(60, 49, 33, 0.72)';
@@ -40,16 +38,16 @@ const MAP = { x: 20, y: 16, w: 440, h: 238 };
 const ALLOC_BTN = { x: 338, y: 226, w: 112, h: 20 };
 const CONTINUE_BTN = { x: 338, y: 226, w: 112, h: 20 };
 const BACK_MAP_BTN = { x: 382, y: 18, w: 74, h: 16 };
-const AUTO_BTN = { x: 28, y: 234, w: 92, h: 18 };
-const BACK_BTN = { x: 250, y: 234, w: 74, h: 18 };
-const SIGN_BTN = { x: 350, y: 234, w: 94, h: 18 };
-const FEED_NEXT = { x: 344, y: 218, w: 82, h: 18 };
-const PUBLIC_BTN = { x: 288, y: 54, w: 72, h: 16 };
-const SECRET_BTN = { x: 364, y: 54, w: 72, h: 16 };
+const AUTO_BTN = { x: 28, y: 250, w: 92, h: 16 };
+const BACK_BTN = { x: 250, y: 250, w: 74, h: 16 };
+const SIGN_BTN = { x: 350, y: 250, w: 94, h: 16 };
+const FEED_NEXT = { x: 344, y: 234, w: 82, h: 18 };
+const PUBLIC_BTN = { x: 250, y: 62, w: 100, h: 18 };
+const SECRET_BTN = { x: 354, y: 62, w: 100, h: 18 };
 
-const CELL_X = [194, 278, 362];
-const ROW_Y = [104, 130, 156, 182];
-const STEP_W = 66;
+const CELL_X = [190, 272, 354];
+const ROW_Y = [114, 140, 166, 192];
+const STEP_W = 70;
 
 const TINT = {
   hospital: 'rgba(150, 62, 42, 0.13)',
@@ -479,24 +477,24 @@ export class SupplyMap {
   /** @param {CanvasRenderingContext2D} ctx */
   #drawMap(ctx) {
     const day = this.day;
-    text(ctx, '北岭城图', MAP.x + 14, MAP.y + 8, INK, FONT_16);
-    text(ctx, `第 ${day} 天 · 围城第 ${16 + day} 天`, MAP.x + 14, MAP.y + 26, RED, FONT_8);
+    text(ctx, '北岭城图', 34, 18, INK, FONT_24);
+    text(ctx, `第 ${day} 天 · 围城第 ${16 + day} 天`, 34, 44, RED, FONT_12);
     text(
       ctx,
-      `今日份额  粮 ${this.issue.food} · 煤 ${this.issue.coal} · 弹 ${this.issue.ammo}`,
+      `今日份额 粮 ${this.issue.food} · 煤 ${this.issue.coal} · 弹 ${this.issue.ammo}`,
       MAP.x + MAP.w - 14,
-      MAP.y + 10,
+      20,
       INK_SOFT,
-      FONT_8,
+      FONT_12,
       'right',
     );
     text(
       ctx,
-      `库存  粮 ${this.state?.foodDays ?? 0} · 煤 ${this.state?.coalDays ?? 0} · 弹 ${this.state?.ammoDays ?? 0} 天`,
+      `库存 粮 ${this.state?.foodDays ?? 0} · 煤 ${this.state?.coalDays ?? 0} · 弹 ${this.state?.ammoDays ?? 0} 天`,
       MAP.x + MAP.w - 14,
-      MAP.y + 23,
-      'rgba(60,49,33,0.55)',
-      FONT_8,
+      38,
+      'rgba(60,49,33,0.62)',
+      FONT_12,
       'right',
     );
 
@@ -533,7 +531,7 @@ export class SupplyMap {
     ctx.bezierCurveTo(156, 200, 110, 168, 28, 180);
     ctx.closePath();
     ctx.fill();
-    text(ctx, '北河', 286, 192, 'rgba(54, 80, 84, 0.55)', FONT_8);
+    text(ctx, '北河', 286, 190, 'rgba(54, 80, 84, 0.55)', FONT_12);
     ctx.restore();
 
     ctx.save();
@@ -551,7 +549,7 @@ export class SupplyMap {
       ctx.fillStyle = 'rgba(64, 52, 36, 0.45)';
       ctx.fillRect(x, 116 + Math.sin(x * 0.07) * 7, 7, 1);
     }
-    text(ctx, '铁路', 34, 92, 'rgba(64, 52, 36, 0.55)', FONT_8);
+    text(ctx, '铁路', 34, 90, 'rgba(64, 52, 36, 0.55)', FONT_12);
     ctx.restore();
 
     // 街区小格子
@@ -567,13 +565,13 @@ export class SupplyMap {
 
     // 底部
     if (this.signed) {
-      text(ctx, '今天已签发。点地区仍可查看。', MAP.x + 14, 230, INK_SOFT, FONT_8);
+      text(ctx, '今天已签发。点地区仍可查看。', 34, 226, INK_SOFT, FONT_12);
       this.#button(ctx, CONTINUE_BTN, '继续 →', this.hover === 'continue', true);
     } else {
-      text(ctx, '点地区看处境 · 然后分配物资', MAP.x + 14, 230, INK_SOFT, FONT_8);
+      text(ctx, '点地区看处境 · 然后分配物资', 34, 226, INK_SOFT, FONT_12);
       this.#button(ctx, ALLOC_BTN, '分配物资 →', this.hover === 'allocate', true);
     }
-    text(ctx, '4 份 = 1 天', MAP.x + 14, 243, 'rgba(60,49,33,0.48)', FONT_8);
+    text(ctx, '4 份 = 1 天', 34, 240, 'rgba(60,49,33,0.55)', FONT_12);
   }
 
   /** @param {CanvasRenderingContext2D} ctx @param {import('../game/Supplies.js').SupplyRegion} region */
@@ -606,30 +604,29 @@ export class SupplyMap {
     // 图标
     this.#drawIcon(ctx, region.id, region.x + 14, region.y + 16, tone);
 
-    text(ctx, region.label, region.x + 32, region.y + 7, INK, FONT_12);
-    text(ctx, region.blurb, region.x + 32, region.y + 21, INK_SOFT, FONT_8);
+    text(ctx, region.label, region.x + 38, region.y + 7, INK, FONT_12);
+    text(ctx, region.blurb, region.x + 38, region.y + 25, INK_SOFT, FONT_12);
 
     const need = region.needs;
     const needText = SUPPLY_RESOURCES
       .filter((resource) => need[resource] > 0)
       .map((resource) => `${RESOURCE_INFO[resource].label}${need[resource]}`)
       .join(' ');
-    text(ctx, `需 ${needText}`, region.x + 6, region.y + region.h - 16, 'rgba(60,49,33,0.70)', FONT_8);
     if (info) {
       const got = SUPPLY_RESOURCES
         .filter((resource) => need[resource] > 0)
         .map((resource) => `${RESOURCE_INFO[resource].label}${info.alloc[resource]}`)
         .join(' ');
-      text(ctx, `得 ${got}`, region.x + region.w - 6, region.y + region.h - 16, tone, FONT_8, 'right');
+      text(ctx, `得 ${got}`, region.x + 8, region.y + region.h - 20, tone, FONT_12);
     } else {
-      ctx.fillStyle = `rgba(${status === 'short' ? '143,47,39' : '75,107,72'}, ${pulse})`;
-      ctx.beginPath();
-      ctx.arc(region.x + region.w - 12, region.y + 12, 3, 0, Math.PI * 2);
-      ctx.fill();
+      text(ctx, `需 ${needText}`, region.x + 8, region.y + region.h - 20, 'rgba(60,49,33,0.74)', FONT_12);
     }
-    if (hot) {
-      text(ctx, '点击查看', region.x + region.w - 6, region.y + 6, RED, FONT_8, 'right');
-    }
+    ctx.fillStyle = info
+      ? (status === 'short' ? RED : status === 'full' ? GREEN : AMBER)
+      : `rgba(${status === 'short' ? '143,47,39' : '75,107,72'}, ${pulse})`;
+    ctx.beginPath();
+    ctx.arc(region.x + region.w - 12, region.y + 12, 3, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -706,103 +703,106 @@ export class SupplyMap {
     }
 
     ctx.fillStyle = 'rgba(4, 6, 8, 0.68)';
-    ctx.fillRect(0, 0, 480, 26);
+    ctx.fillRect(0, 0, 480, 34);
     ctx.fillRect(0, 168, 480, 102);
     ctx.fillStyle = 'rgba(201, 160, 90, 0.50)';
-    ctx.fillRect(0, 26, 480, 1);
+    ctx.fillRect(0, 34, 480, 1);
     ctx.fillRect(0, 168, 480, 1);
 
-    text(ctx, region.title, 18, 6, '#eee3c9', FONT_16);
-    text(ctx, region.kicker, 104, 10, 'rgba(210, 190, 150, 0.72)', FONT_8);
-    this.#button(ctx, BACK_MAP_BTN, '返回城图', this.hover === 'back-map', false, true, true);
+    text(ctx, region.title, 18, 4, '#eee3c9', FONT_24);
+    ctx.font = FONT_24;
+    const titleW = ctx.measureText(region.title).width;
+    text(ctx, region.kicker, 30 + titleW, 10, 'rgba(210, 190, 150, 0.78)', FONT_12);
+    this.#button(ctx, BACK_MAP_BTN, '返回城图', this.hover === 'back-map', false, false, true);
 
     const lines = region.lines;
     const shown = Math.min(this.lineIndex + 1, lines.length);
-    let y = 178;
+    let y = 180;
     for (let i = 0; i < shown; i += 1) {
       const current = i === shown - 1;
-      const rows = wrapText(ctx, lines[i], 430).slice(0, 2);
-      for (const row of rows) {
-        text(ctx, row, 24, y, current ? '#f0e7d2' : 'rgba(220, 210, 190, 0.60)', current ? FONT_12 : FONT_8);
-        y += current ? 16 : 12;
-      }
-      y += 2;
+      text(
+        ctx,
+        fitLine(ctx, lines[i], 428, FONT_12),
+        24,
+        y,
+        current ? '#f0e7d2' : 'rgba(220, 210, 190, 0.62)',
+        FONT_12,
+      );
+      y += 18;
     }
     const pulse = 0.55 + Math.sin(this.t * 3) * 0.18;
     text(
       ctx,
       this.lineIndex + 1 < lines.length ? '点击下一句 · Esc 返回城图' : '点击返回城图',
       24,
-      250,
+      248,
       `rgba(220, 210, 190, ${pulse})`,
-      FONT_8,
+      FONT_12,
     );
-    text(ctx, `${this.lineIndex + 1}/${lines.length}`, 456, 250, 'rgba(220, 210, 190, 0.60)', FONT_8, 'right');
+    text(ctx, `${this.lineIndex + 1}/${lines.length}`, 456, 248, 'rgba(220, 210, 190, 0.65)', FONT_12, 'right');
   }
 
   /** @param {CanvasRenderingContext2D} ctx */
   #drawAllocate(ctx) {
-    const panel = { x: 18, y: 14, w: 444, h: 240 };
+    const panel = { x: 18, y: 4, w: 444, h: 262 };
     fill(ctx, 'rgba(0, 0, 0, 0.52)', panel.x + 4, panel.y + 4, panel.w, panel.h);
     fill(ctx, PAPER_LIGHT, panel.x, panel.y, panel.w, panel.h);
     line(ctx, panel.x + 14, panel.y + 1, panel.x + 220, panel.y + 1, 'rgba(255, 250, 230, 0.55)');
 
-    text(ctx, '物资分配', panel.x + 12, panel.y + 7, INK, FONT_16);
-    text(ctx, `第 ${this.day} 天 · 围城第 ${16 + this.day} 天`, panel.x + 96, panel.y + 11, RED, FONT_8);
+    text(ctx, '物资分配', 30, 8, INK, FONT_24);
+    text(ctx, `第 ${this.day} 天 · 围城第 ${16 + this.day} 天`, 30, 38, RED, FONT_12);
     text(
       ctx,
       `库存 粮 ${this.state?.foodDays ?? 0} 天 · 煤 ${this.state?.coalDays ?? 0} 天 · 弹 ${this.state?.ammoDays ?? 0} 天`,
-      panel.x + panel.w - 12,
-      panel.y + 8,
+      450,
+      8,
       INK_SOFT,
-      FONT_8,
+      FONT_12,
       'right',
     );
     text(
       ctx,
-      `今日可发 粮 ${this.issue.food} · 煤 ${this.issue.coal} · 弹 ${this.issue.ammo} 份（4 份 = 1 天）`,
-      panel.x + panel.w - 12,
-      panel.y + 21,
+      `今日份额 粮 ${this.issue.food} · 煤 ${this.issue.coal} · 弹 ${this.issue.ammo}`,
+      450,
+      24,
       INK_SOFT,
-      FONT_8,
+      FONT_12,
       'right',
     );
+    text(ctx, '4 份 = 1 天', 450, 40, 'rgba(60,49,33,0.58)', FONT_12, 'right');
 
     // 口径开关
-    text(ctx, '账面口径', panel.x + 12, panel.y + 42, INK_SOFT, FONT_8);
+    text(ctx, '账面口径', 30, 62, INK_SOFT, FONT_12);
     this.#toggle(ctx, PUBLIC_BTN, '公布实数', this.ledgerPublic, this.hover === 'public');
     this.#toggle(ctx, SECRET_BTN, '内部掌握', !this.ledgerPublic, this.hover === 'secret');
-    text(ctx, '公布会稳供应、涨真相；内部掌握会保秩序、压真相。', panel.x + 12, panel.y + 58, 'rgba(60,49,33,0.56)', FONT_8);
+    text(ctx, '公布会稳供应、涨真相；隐瞒会保秩序、压真相。', 30, 82, 'rgba(60,49,33,0.62)', FONT_12);
 
     // 表头
-    const headY = panel.y + 74;
-    text(ctx, '地区 / 最低需求', panel.x + 12, headY, 'rgba(60,49,33,0.68)', FONT_8);
+    const headY = 98;
+    text(ctx, '地区 / 最低需求', 30, headY, 'rgba(60,49,33,0.72)', FONT_12);
     for (let r = 0; r < SUPPLY_RESOURCES.length; r += 1) {
       const resource = SUPPLY_RESOURCES[r];
-      text(ctx, `${RESOURCE_INFO[resource].label} ${this.issue[resource]} 份`, CELL_X[r], headY, INK, FONT_8, 'center');
+      text(ctx, `${RESOURCE_INFO[resource].label} ${this.issue[resource]} 份`, CELL_X[r], headY, INK, FONT_12, 'center');
     }
-    line(ctx, panel.x + 10, headY + 12, panel.x + panel.w - 10, headY + 12, 'rgba(90, 70, 42, 0.30)');
+    line(ctx, 28, headY + 12, 450, headY + 12, 'rgba(90, 70, 42, 0.30)');
 
     for (let i = 0; i < SUPPLY_REGIONS.length; i += 1) {
       this.#drawAllocRow(ctx, SUPPLY_REGIONS[i], i);
     }
 
     const rem = this.remaining();
-    const remText = `未分配  粮 ${rem.food} · 煤 ${rem.coal} · 弹 ${rem.ammo}`;
-    text(ctx, remText, panel.x + 12, 214, rem.food + rem.coal + rem.ammo > 0 ? RED : GREEN, FONT_8);
-    if (rem.food + rem.coal + rem.ammo > 0) {
-      text(ctx, '→ 自动归城邦', panel.x + 156, 214, 'rgba(60,49,33,0.62)', FONT_8);
-    }
+    const remText = `未分配 粮 ${rem.food} · 煤 ${rem.coal} · 弹 ${rem.ammo} · 自动归城邦`;
+    text(ctx, remText, 30, 224, rem.food + rem.coal + rem.ammo > 0 ? RED : GREEN, FONT_12);
 
     const preview = this.preview;
     if (preview) {
-      const first = previewLine(preview);
-      text(ctx, first.length > 52 ? `${first.slice(0, 51)}…` : first, panel.x + 12, 224, INK, FONT_8);
+      const first = fitLine(ctx, compactDelta(preview), 418, FONT_12);
+      text(ctx, first, 30, 238, INK, FONT_12);
     }
 
-    this.#button(ctx, AUTO_BTN, '按最低需求', this.hover === 'auto', false);
-    this.#button(ctx, BACK_BTN, '返回地图', this.hover === 'back', false);
-    this.#button(ctx, SIGN_BTN, '签发', this.hover === 'sign', true);
+    this.#button(ctx, AUTO_BTN, '按最低需求', this.hover === 'auto', false, true);
+    this.#button(ctx, BACK_BTN, '返回地图', this.hover === 'back', false, true);
+    this.#button(ctx, SIGN_BTN, '签发', this.hover === 'sign', true, true);
   }
 
   /**
@@ -819,82 +819,76 @@ export class SupplyMap {
       .filter((resource) => region.needs[resource] > 0)
       .map((resource) => `${RESOURCE_INFO[resource].label}${region.needs[resource]}`)
       .join(' ');
-    text(ctx, `需 ${needs}`, 30, y + 15, 'rgba(60,49,33,0.56)', FONT_8);
+    text(ctx, `需 ${needs}`, 30, y + 14, 'rgba(60,49,33,0.64)', FONT_12);
 
     for (let r = 0; r < SUPPLY_RESOURCES.length; r += 1) {
       const resource = SUPPLY_RESOURCES[r];
       const value = this.regionResourceAt(region.id, resource);
       const need = region.needs[resource];
       const x = CELL_X[r] - STEP_W / 2;
-      const cy = y + 6;
+      const cy = y + 3;
       const minus = { x, y: cy, w: 14, h: 16 };
       const plus = { x: x + STEP_W - 14, y: cy, w: 14, h: 16 };
       const over = need > 0 && value > need;
-      const short = value < need;
+      const short = need > 0 && value < need;
       this.#step(ctx, minus, '-', this.hoverCell === `${region.id}:${resource}:-1`, value > 0);
       this.#step(ctx, plus, '+', this.hoverCell === `${region.id}:${resource}:1`, value < this.issue[resource]);
-      text(ctx, String(value), x + STEP_W / 2, cy + 3, short ? RED : over ? GREEN : INK, FONT_12, 'center');
-      if (need > 0) {
-        const mark = value === need ? '刚好' : short ? `缺${need - value}` : `多${value - need}`;
-        text(ctx, mark, x + STEP_W / 2, cy + 17, short ? RED : 'rgba(60,49,33,0.48)', FONT_8, 'center');
-      } else {
-        text(ctx, '不需', x + STEP_W / 2, cy + 17, 'rgba(60,49,33,0.34)', FONT_8, 'center');
-      }
+      const shown = need > 0 ? `${value}/${need}` : String(value);
+      text(ctx, shown, x + STEP_W / 2, cy + 2, short ? RED : over ? GREEN : INK, FONT_12, 'center');
     }
   }
 
   /** @param {CanvasRenderingContext2D} ctx */
   #drawFeedback(ctx) {
-    const panel = { x: 34, y: 26, w: 412, h: 216 };
+    const panel = { x: 24, y: 16, w: 432, h: 240 };
     fill(ctx, 'rgba(0, 0, 0, 0.58)', panel.x + 5, panel.y + 5, panel.w, panel.h);
     fill(ctx, PAPER_LIGHT, panel.x, panel.y, panel.w, panel.h);
-    text(ctx, '签发回执', panel.x + 14, panel.y + 10, INK, FONT_16);
-    text(ctx, `第 ${this.day} 天 · 围城第 ${16 + this.day} 天`, panel.x + 100, panel.y + 14, RED, FONT_8);
+    text(ctx, '签发回执', 40, 24, INK, FONT_24);
+    text(ctx, `第 ${this.day} 天 · 围城第 ${16 + this.day} 天`, 40, 50, RED, FONT_12);
     text(
       ctx,
       this.ledgerPublic ? '口径：公布实数' : '口径：内部掌握',
-      panel.x + panel.w - 14,
-      panel.y + 12,
+      440,
+      28,
       INK_SOFT,
-      FONT_8,
+      FONT_12,
       'right',
     );
 
     const result = this.result;
     const lines = result ? feedbackLines(result) : [];
-    let y = panel.y + 38;
+    let y = 76;
     for (let i = 0; i < lines.length; i += 1) {
-      const rows = wrapText(ctx, lines[i], 300).slice(0, 1);
+      const rows = wrapText(ctx, lines[i], 278).slice(0, 2);
       for (const row of rows) {
-        text(ctx, row, panel.x + 16, y, i === lines.length - 1 ? RED : INK, FONT_8);
-        y += 12;
+        text(ctx, row, 40, y, i === lines.length - 1 ? RED : INK, FONT_12);
+        y += 15;
       }
       y += 2;
     }
 
     if (result) {
-      line(ctx, panel.x + 14, panel.y + 144, panel.x + panel.w - 14, panel.y + 144, 'rgba(90, 70, 42, 0.28)');
-      const delta = previewLine(result);
-      text(ctx, delta.length > 76 ? `${delta.slice(0, 75)}…` : delta, panel.x + 16, panel.y + 154, INK_SOFT, FONT_8);
+      line(ctx, 40, 194, 440, 194, 'rgba(90, 70, 42, 0.28)');
+      text(ctx, fitLine(ctx, compactDelta(result), 396, FONT_12), 40, 200, INK_SOFT, FONT_12);
       if (result.coupRiskAdded > 0) {
-        text(ctx, '哗变风险上升', panel.x + 16, panel.y + 168, RED, FONT_8);
+        text(ctx, '哗变风险上升', 40, 218, RED, FONT_12);
       } else {
-        text(ctx, '哗变风险未上升', panel.x + 16, panel.y + 168, GREEN, FONT_8);
+        text(ctx, '哗变风险未上升', 40, 218, GREEN, FONT_12);
       }
     }
 
     // 红章
     const stamp = Math.min(1, this.stampT);
     ctx.save();
-    ctx.translate(panel.x + panel.w - 62, panel.y + 104);
+    ctx.translate(panel.x + panel.w - 70, panel.y + 104);
     ctx.rotate(-0.16);
     ctx.scale(0.7 + stamp * 0.3, 0.7 + stamp * 0.3);
     ctx.globalAlpha = 0.35 + stamp * 0.55;
     ctx.strokeStyle = RED;
     ctx.lineWidth = 3;
-    ctx.strokeRect(-38, -20, 76, 40);
-    text(ctx, '已签发', 0, -11, RED, FONT_16, 'center');
-    text(ctx, `第 ${this.day} 天`, 0, 5, RED, FONT_8, 'center');
+    ctx.strokeRect(-46, -26, 92, 52);
+    text(ctx, '已签发', 0, -16, RED, FONT_24, 'center');
+    text(ctx, `第 ${this.day} 天`, 0, 10, RED, FONT_12, 'center');
     ctx.restore();
 
     this.#button(ctx, FEED_NEXT, '继续 →', this.hover === 'next', true);
@@ -921,9 +915,9 @@ export class SupplyMap {
       ctx,
       label,
       box.x + box.w / 2,
-      box.y + (small ? 3 : box.h / 2 - 5),
+      box.y + box.h / 2 - 5,
       primary || light ? '#f4e6ce' : INK,
-      small ? FONT_8 : FONT_12,
+      FONT_12,
       'center',
     );
   }
@@ -939,7 +933,7 @@ export class SupplyMap {
     fill(ctx, active ? 'rgba(143, 47, 39, 0.78)' : hot ? 'rgba(255, 250, 230, 0.32)' : 'rgba(255, 250, 230, 0.14)', box.x, box.y, box.w, box.h);
     ctx.strokeStyle = active ? 'rgba(244, 226, 198, 0.80)' : 'rgba(90, 70, 42, 0.38)';
     ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1);
-    text(ctx, label, box.x + box.w / 2, box.y + 5, active ? '#f4e6ce' : INK, FONT_8, 'center');
+    text(ctx, label, box.x + box.w / 2, box.y + 3, active ? '#f4e6ce' : INK, FONT_12, 'center');
   }
 
   /**
@@ -962,7 +956,7 @@ export class SupplyMap {
    */
   #stepAt(x, y) {
     for (let i = 0; i < SUPPLY_REGIONS.length; i += 1) {
-      const rowY = ROW_Y[i] + 6;
+      const rowY = ROW_Y[i] + 3;
       for (let r = 0; r < SUPPLY_RESOURCES.length; r += 1) {
         const bx = CELL_X[r] - STEP_W / 2;
         if (x >= bx && x <= bx + 14 && y >= rowY && y <= rowY + 16) {
@@ -1058,8 +1052,29 @@ function line(ctx, x1, y1, x2, y2, color, width = 1) {
   ctx.stroke();
 }
 
+/** 预览只保留最关键的几项，避免一行塞不下。 */
+function compactDelta(result) {
+  return previewLine(result).split(' · ').slice(0, 4).join(' · ');
+}
+
+/**
+ * 一行放不下时截断并加省略号，保证排版不溢出。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {string} value
+ * @param {number} maxWidth
+ * @param {string} font
+ */
+function fitLine(ctx, value, maxWidth, font = FONT_12) {
+  ctx.font = font;
+  const rows = wrapText(ctx, String(value), maxWidth);
+  if (rows.length <= 1) return rows[0] ?? '';
+  let row = rows[0];
+  while (row && ctx.measureText(`${row}…`).width > maxWidth) row = row.slice(0, -1);
+  return `${row}…`;
+}
+
 /** @param {CanvasRenderingContext2D} ctx */
-function text(ctx, value, x, y, color, font = FONT_8, align = 'left') {
+function text(ctx, value, x, y, color, font = FONT_12, align = 'left') {
   ctx.font = font;
   ctx.fillStyle = color;
   ctx.textAlign = align;
