@@ -278,13 +278,14 @@ export class DayScene extends Scene {
    *   consequenceImages?: Record<string, HTMLImageElement>,
    *   supplyEnabled?: boolean,
    *   skipDayCard?: boolean,
+   *   skipBriefing?: boolean,
    *   onContinue?: () => void,
    * }} opts
    */
   constructor({
     keyboard, pointer, audio, sfx, state,
     consequenceImages = {}, supplyEnabled = false,
-    skipDayCard = false, onContinue = () => {},
+    skipDayCard = false, skipBriefing = false, onContinue = () => {},
   }) {
     super('DayScene');
     this.keyboard = keyboard;
@@ -294,6 +295,7 @@ export class DayScene extends Scene {
     this.state = state;
     this.supplyEnabled = supplyEnabled;
     this.skipDayCard = skipDayCard;
+    this.skipBriefing = skipBriefing;
     this.onContinue = onContinue;
     this.continued = false;
     this.consequenceImages = consequenceImages;
@@ -374,8 +376,11 @@ export class DayScene extends Scene {
       this.pointer.onUp((p) => this.up(p.x, p.y)),
     );
 
-    // 从军情图进入时，地图已经承担了“当天开始”的过场，不再重复日卡。
-    if (this.skipDayCard) {
+    // 案头已经读过晨报和情报夹时，直接从电话开始；
+    // 否则从军情图进入时跳过日卡，但仍按旧顺序看晨报。
+    if (this.skipBriefing) {
+      this.beginRinging();
+    } else if (this.skipDayCard) {
       this.openNews();
     } else {
       this.phase = 'dayCard';

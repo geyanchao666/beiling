@@ -61,13 +61,14 @@ export class MapScene extends Scene {
    *   cinematicImages?: Record<string, HTMLImageElement>,
    *   supplyEnabled?: boolean,
    *   mode?: 'briefing' | 'defense',
+   *   skipBriefing?: boolean,
    *   onContinue?: () => void,
    * }} opts
    */
   constructor({
     keyboard, pointer, audio, sfx, state,
     consequenceImages = {}, cinematicImages = {}, supplyEnabled = false,
-    mode = 'briefing', onContinue = () => {},
+    mode = 'briefing', skipBriefing = false, onContinue = () => {},
   }) {
     super('MapScene');
     this.keyboard = keyboard;
@@ -76,6 +77,7 @@ export class MapScene extends Scene {
     this.sfx = sfx;
     this.state = state;
     this.mode = mode;
+    this.skipBriefing = skipBriefing;
     this.onContinue = onContinue;
     this.consequenceImages = consequenceImages;
     this.cinematicImages = cinematicImages;
@@ -194,8 +196,10 @@ export class MapScene extends Scene {
     if (this.eastFoundT > 0) this.eastFoundT = Math.max(0, this.eastFoundT - dt);
 
     if (this.phase === 'reveal' && this.phaseT >= 0.55) {
-      if (this.mode === 'defense') this.beginDefense();
-      else {
+      if (this.mode === 'defense') {
+        if (this.skipBriefing) this.enterDefense();
+        else this.beginDefense();
+      } else {
         this.phase = 'ready';
         this.phaseT = 0;
       }

@@ -604,6 +604,8 @@ export class GameState {
      * }>}
      */
     this.allocations = {};
+    /** 每天在桌上翻过哪些道具：day -> { propId: true }。 */
+    this.deskSeen = {};
     /** 累计短缺天数/份额，只用来给哗变风险加一道真实压力。 */
     this.allocationTotals = {
       days: 0,
@@ -725,6 +727,18 @@ export class GameState {
   /** @param {number} [day] */
   allocationForDay(day = this.day) {
     return this.allocations[day]?.result ?? null;
+  }
+
+  /** @param {number} [day] */
+  deskSeenFor(day = this.day) {
+    return { ...(this.deskSeen[day] ?? {}) };
+  }
+
+  /** @param {string} id @param {number} [day] */
+  markDeskSeen(id, day = this.day) {
+    this.deskSeen[day] ??= {};
+    this.deskSeen[day][id] = true;
+    return this.deskSeen[day];
   }
 
   /** 最近一次分配（日结/夜间回执用）。 */
@@ -1187,6 +1201,7 @@ export class GameState {
       choices: { ...this.choices },
       flags: { ...this.flags },
       allocations: this.allocations,
+      deskSeen: JSON.parse(JSON.stringify(this.deskSeen)),
       allocationTotals: { ...this.allocationTotals },
       allocationIssue: this.allocationIssue(),
       knowledge: this.knowledge(),

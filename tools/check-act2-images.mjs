@@ -46,7 +46,7 @@ for (const key of KEYS) {
 
 // 用 Pillow 数颜色；Python 不可用时只报警，不假装通过。
 if (errors.length === 0) {
-  const python = process.env.PYTHON || 'C:\\Users\\Administrator\\anaconda3\\python.exe';
+  const python = process.env.PYTHON || 'python';
   const code = [
     'import sys',
     'from PIL import Image',

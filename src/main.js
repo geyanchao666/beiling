@@ -14,6 +14,7 @@ import { TitleScene } from './scene/TitleScene.js';
 import { loadCinematicImages, loadConsequenceImages } from './art/CinematicArt.js';
 import { OpeningScene } from './scene/OpeningScene.js';
 import { MapScene } from './scene/MapScene.js';
+import { DeskScene } from './scene/DeskScene.js';
 import { DayScene } from './scene/DayScene.js';
 import { Act3Scene } from './scene/Act3Scene.js';
 import { FadeTransition } from './scene/FadeTransition.js';
@@ -92,8 +93,11 @@ const proceduralIntro = params.get('intro') === 'procedural';
 const noMenu = params.get('noMenu') === '1';
 /** 正常游戏每天晨间摊开桌面城图分物资；`?supply=0` 保留旧配给/煤卡给回归测试。 */
 const supplyEnabled = params.get('supply') !== '0';
-/** 无头测试用：从第 6–8 天的一个代表性存档直接开始，不重放第一幕。 */
+/** 无头测试用：从第 2–14 天的一个代表性存档直接开始，不重放第一幕。 */
 const devDay = Number(params.get('devDay') || 0);
+/** 正常游戏第 2–8 天先进入全屏案头；`?desk=0` 回退到旧自动流程。 */
+const deskEnabled = params.get('desk') === '1'
+  || (params.get('desk') !== '0' && supplyEnabled && !devDay);
 
 /** 序幕与军帽主线共用这十张电影底图；缺图时各自退回程序化画面。 */
 /** @type {Record<string, HTMLImageElement> | null} */
@@ -136,6 +140,7 @@ window.__title = null;
 window.__intro = null;
 window.__opening = null;
 window.__map = null;
+window.__desk = null;
 window.__day = null;
 window.__transition = {
   busy: () => fade.busy,
@@ -161,13 +166,83 @@ function makeOpening(opts = {}) {
   return scene;
 }
 
+/** 案头之后进入当天办公室；晨报和情报夹已经在桌上读过，不再自动弹。 */
+function enterDayAction({ skipBriefing = false } = {}) {
+  const day = gameState.day >= 9
+    ? new Act3Scene({
+        keyboard,
+        pointer,
+        audio,
+        sfx,
+        state: gameState,
+        consequenceImages,
+        onContinue: () => startDay(),
+      })
+    : new DayScene({
+        keyboard,
+        pointer,
+        audio,
+        sfx,
+        state: gameState,
+        consequenceImages,
+        supplyEnabled,
+        skipDayCard: true,
+        skipBriefing,
+        onContinue: () => startDay(),
+      });
+  window.__day = day.debug();
+  const enterDay = () => {
+    if (!fade.to(day)) setTimeout(enterDay, 80);
+  };
+  enterDay();
+}
+
+/** 第 3 天：案头上的沙盘已经推完，直接进防守，不再重播晨报和情报。 */
+function enterDeskDefense() {
+  const map = new MapScene({
+    keyboard,
+    pointer,
+    audio,
+    sfx,
+    state: gameState,
+    consequenceImages,
+    cinematicImages: introImages ?? {},
+    supplyEnabled,
+    mode: 'defense',
+    skipBriefing: true,
+    onContinue: () => startDay(),
+  });
+  window.__map = map.debug();
+  window.__day = null;
+  fade.to(map);
+}
+
 /**
- * 每个游戏日都从这里开始：先自动看军情图，再进办公室。
- * 地图读最新的 state.day / state.threat；后续日复用这个入口。
+ * 每个游戏日都从这里开始。
+ * 第 2–8 天先进入全屏案头；第 3 天由沙盘推进；其余日子点电话进办公室。
  */
 function startDay() {
   // 第 3 天是沙盘防守日：地图本身就是当天的动作，不再进办公室日循环。
   const defense = gameState.day === 3 && !gameState.choices.defense;
+  if (deskEnabled && gameState.day >= 2 && gameState.day <= 8) {
+    const desk = new DeskScene({
+      keyboard,
+      pointer,
+      audio,
+      sfx,
+      state: gameState,
+      consequenceImages,
+      cinematicImages: introImages ?? {},
+      onStartDay: () => enterDayAction({ skipBriefing: true }),
+      onDefense: () => enterDeskDefense(),
+    });
+    window.__desk = desk.debug();
+    window.__map = null;
+    window.__day = null;
+    fade.to(desk);
+    return;
+  }
+  window.__desk = null;
   const map = new MapScene({
     keyboard,
     pointer,
@@ -184,34 +259,7 @@ function startDay() {
         startDay();
         return;
       }
-      const day = gameState.day >= 9
-        ? new Act3Scene({
-            keyboard,
-            pointer,
-            audio,
-            sfx,
-            state: gameState,
-            consequenceImages,
-            onContinue: () => startDay(),
-          })
-        : new DayScene({
-            keyboard,
-            pointer,
-            audio,
-            sfx,
-            state: gameState,
-            consequenceImages,
-            supplyEnabled,
-            skipDayCard: true,
-            onContinue: () => startDay(),
-          });
-      window.__day = day.debug();
-      // 地图淡入还没结束时点击“继续”，转场会拒绝；等它空下来再进办公室，
-      // 不能把 DayScene 建出来却永远不挂到场景栈上。
-      const enterDay = () => {
-        if (!fade.to(day)) setTimeout(enterDay, 80);
-      };
-      enterDay();
+      enterDayAction();
     },
   });
   window.__map = map.debug();
@@ -220,15 +268,15 @@ function startDay() {
 }
 
 /**
- * 无头测试夹具：给出一个合理的第 6–14 天状态，让专项驱动不用重放前面。
- * 只通过 `?devDay=6..14` 启用；正常开局不读这里。
+ * 无头测试夹具：给出一个合理的第 2–14 天状态，让专项驱动不用重放前面。
+ * 只通过 `?devDay=2..14` 启用；正常开局不读这里。
  * `?route=hold|autonomy|evac|truth` 只给第 12 天以后的夹具选路线。
  * @param {number} day
  */
 function seedDevDay(day) {
   gameState.day = day;
   if (day <= 8) {
-    // 第 6–8 天的旧夹具保持不变，避免破坏第二幕专项驱动的库存断言。
+    // 第 2–8 天共用第二幕库存夹具，避免破坏已有专项驱动的库存断言。
     gameState.foodDays = Math.max(0, 6 - (day - 6));
     gameState.coalDays = Math.max(0, 2 - (day - 6));
     gameState.ammoDays = Math.max(0, 5 - (day - 6));
@@ -246,7 +294,7 @@ function seedDevDay(day) {
     opening: 'hope',
     ration: 'truth',
     coal: 'hospital',
-    defense: 'south',
+    defense: day >= 4 ? 'south' : null,
     day4: 'publish-original',
     coal5: 'workers',
     press: 'leak',
@@ -354,7 +402,7 @@ function makeIntro() {
   return intro;
 }
 
-if (devDay >= 6 && devDay <= 14) {
+if (devDay >= 2 && devDay <= 14) {
   seedDevDay(devDay);
   const scenario = params.get('scenario');
   if (devDay === 14 && scenario) seedScenario(scenario);
